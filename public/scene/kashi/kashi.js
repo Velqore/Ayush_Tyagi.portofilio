@@ -19,6 +19,8 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
     uPan: { value: -0.04 },
     uBH: { value: BH },
     uReduce: { value: reducedMotion ? 1 : 0 },
+    uLamp: { value: 1 }, // desk lamp 0..1: outside sits below inside light
+    uPhone: { value: 0 }, // portrait phone: outside lifted so ghats read on small screens
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: true,
@@ -27,7 +29,7 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
       precision highp float;
       varying vec3 vP;
       uniform sampler2D map;
-      uniform float uT, uPhoto, uPan, uBH, uReduce;
+      uniform float uT, uPhoto, uPan, uBH, uReduce, uLamp, uPhone;
       float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main(){
         vec2 uv = vec2(.5 + (atan(vP.x, -vP.z) * 30. / 47.) + uPan, vP.y / uBH + .6);
@@ -39,15 +41,22 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
         float flick = .92 + .08 * sin(uT * 1.7 + hash(floor(mu * vec2(320., 160.))) * 40.);
         flick = mix(flick, 1., uReduce);
         c *= mix(1., flick, smoothstep(.55, .95, l));
-        // highlight lift so ghat lights bloom like the old city lights did
-        c = c * .98 + c * smoothstep(.35, 1., l) * 1.15;
+        // Window tone-map (round 2): the old highlight lift made ghat lamps
+        // flash against the desk lamp. Soft-knee only the brightest lamps and
+        // reflections, warm-dim the whole outside, faint glass tint. Lamp on:
+        // outside clearly dimmer than inside; lamp off: it glows a little more.
+        float knee = smoothstep(.42, 1., l);
+        c *= 1. - mix(.55, .30, uPhone) * knee;
+        c = mix(c, vec3(1.) - exp(-c * 1.25), .38); // gentle filmic shoulder
+        float exposure = mix(.88, .56, uLamp) + .34 * uPhone;
+        c *= vec3(.94, .87, .78) * exposure; // warm glass tint
         // lantern boat: one warm glow drifting slowly across the river band
         if (uReduce < .5) {
           float cycle = fract(uT / 110.);
           vec2 boat = vec2(mix(.58, .97, cycle), .40 + .012 * sin(uT * .25));
           float d = length((mu - boat) * vec2(2.2, 6.));
           float fade = smoothstep(0., .08, cycle) * (1. - smoothstep(.92, 1., cycle));
-          c += vec3(1., .62, .25) * exp(-d * d * 260.) * .55 * fade;
+          c += vec3(1., .62, .25) * exp(-d * d * 260.) * .30 * fade;
           c += vec3(1., .55, .2) * exp(-pow((mu.x - boat.x) * 90., 2.)) * smoothstep(.40, .30, mu.y) * step(mu.y, .40) * .10 * fade;
         }
         // gentle mist over the far bank
@@ -91,7 +100,9 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
   return {
     backdrop, curtainTex, fx,
     rain: null, weather: null,
-    update(T) {
+    update(T, dt, lampK = 1, phoneK = 0) {
+      uniforms.uPhone.value = phoneK;
+      uniforms.uLamp.value += (Math.max(0, Math.min(1, lampK)) - uniforms.uLamp.value) * Math.min(1, (dt || .016) * 2.2);
       uniforms.uT.value = reducedMotion ? 0 : T;
       if (fx.update(T)) {
         if (fx.dirty?.kashi) tex.needsUpdate = true;

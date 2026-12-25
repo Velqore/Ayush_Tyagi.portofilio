@@ -75,6 +75,20 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     expect(radio).toContain('Retro Hindi')
   })
 
+  it('round 2: dim outside, notebook flip, real radio, no loading flash', () => {
+    expect(kashiJs).toContain('uLamp')
+    expect(kashiJs).not.toContain('smoothstep(.35, 1., l) * 1.15')
+    const still = read('public/scene/kashi/still.svg')
+    expect(still).toContain('Loading silhouette')
+    expect(still).not.toContain('data:image/jpeg')
+    const resume = read('public/scene/resume/resume.js')
+    expect(resume).not.toContain('<iframe')
+    expect(fs.existsSync(path.join(rootDir, 'public/scene/resume/resume-pages.js'))).toBe(true)
+    const radio = read('public/scene/cdplayer/cdplayer.js')
+    expect(radio).toContain('KASHI RADIO')
+    expect(desktopJs).toContain('cdClaim("play")')
+  })
+
   it('has no unused heavy dependencies', () => {
     for (const dep of ['react', 'react-dom', 'framer-motion', 'lucide-react']) {
       expect(pkg.dependencies).not.toHaveProperty(dep)

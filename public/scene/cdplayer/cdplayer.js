@@ -1,12 +1,12 @@
-// The radio on the desk: the room's music, and a close-up of it. A click on the radio (or M) brings the camera down to
-// it. There its four buttons work (◀◀ previous station, ▶‖ play/pause, ■ stop, ▶▶ next station; keys 1-4 are station
-// presets), its warm backlit dial shows the frequency and station, and a thumbwheel in the lid, right of the dial, turns
-// the volume up or down: drag it, roll the mouse wheel over the radio, or ↑ ↓. Esc goes back.
+// The radio on the desk: an old Indian table radio in a wooden cabinet, standing where the CD player used to lie
+// (same group, footprint centre and controller API; the discman's own meshes are hidden). A click on the radio
+// (or M) brings the camera to a front three-quarter close-up of it. There its four piano keys work (◀◀ previous
+// station, ▶‖ play/pause, ■ stop, ▶▶ next station; keys 1-4 are station presets), its cream frequency dial glows
+// warm when near or playing, the brass volume knob (right) turns by dragging it, rolling the mouse wheel over the
+// radio, or ↑ ↓, and the tuning knob beside it turns to the station (a click on it tunes to the next). Esc goes back.
 //
-// This replaces the CD player module at the same path, with the same exports and call signatures, so desktop.js only
-// needs its labels/hints reworded (see INTEGRATION.md). The old discman's shell, buttons, wheel, camera shot and orbit
-// limits are kept exactly; a telescopic antenna, a speaker grille and printed button labels dress it as a retro radio,
-// and the LCD canvas becomes a warm amber tuning dial with an eased needle.
+// Exports and call signatures are unchanged from the CD-player era, so desktop.js needs no geometry changes.
+// No audio files are fetched or hosted: every station is synthesized live with WebAudio (see createMusic).
 //
 // createMusic(o): the radio itself, from the page's first lines on (it doesn't need the scene):
 //   o.audio()   {ctx, bus} once the page has its sound graph (bus: the music's own gain node), else null
@@ -63,8 +63,12 @@ export function createMusic(o={}){
   // creates is registered, so fading it out and disposing it leaves nothing running.
   function makeVoice(i,a){
     const ctx=a.ctx, out=ctx.createGain(); out.gain.value=0; out.connect(a.bus);
+    // station layer gain: the synthesized beds were too quiet against the room, so each station's layers are
+    // boosted ~1.6x here (focus a little less); peaks stay well under the downstream compressor
+    const boost=ctx.createGain(); boost.gain.value={ganga:1.55,retro:1.6,lofi:1.6,focus:1.25}[T[i].kind]??1.4;
+    boost.connect(out);
     const warmth=ctx.createBiquadFilter(); warmth.type="lowpass"; warmth.Q.value=.4;
-    warmth.frequency.value={ganga:7000,retro:4200,lofi:5200,focus:6000}[T[i].kind]??6000; warmth.connect(out);
+    warmth.frequency.value={ganga:7000,retro:4200,lofi:5200,focus:6000}[T[i].kind]??6000; warmth.connect(boost);
     const v={i,ctx,out,input:warmth,nodes:new Set(),layers:[],timer:0,dead:false};
     const reg=n=>{ v.nodes.add(n); return n; };
     const panNode=pan=>{ if(pan==null||!ctx.createStereoPanner) return null;
@@ -114,7 +118,7 @@ export function createMusic(o={}){
     v.dispose=(delayMs=0)=>{ if(v.dead) return; v.dead=true; clearInterval(v.timer);
       const stopAt=ctx.currentTime+delayMs/1000+.05;
       setTimeout(()=>{ for(const n of v.nodes){ try{ n.stop&&n.stop(stopAt); }catch{} try{ n.disconnect(); }catch{} }
-        try{ warmth.disconnect(); out.disconnect(); }catch{} fading.delete(v); },Math.max(0,delayMs)); };
+        try{ warmth.disconnect(); boost.disconnect(); out.disconnect(); }catch{} fading.delete(v); },Math.max(0,delayMs)); };
     return v;
   }
 
@@ -242,6 +246,9 @@ export function createMusic(o={}){
   function vol(k){ k=Math.max(0,Math.min(STEPS,Math.round(k))); volT=performance.now(); if(k===step) return false; step=k;
     const a=graph(); if(a) a.bus.gain.setTargetAtTime((o.level??.42)*factor(step),a.ctx.currentTime,.05); return true; }
   function dispose(){ disposed=true; cut(.08); for(const v of [...fading]) v.dispose(120); bus=null; }
+  // the level the station actually sounds at: bus level x wheel taper x station boost, for tests/diagnostics
+  const level=()=>(o.level??.42)*factor(step)*({ganga:1.55,retro:1.6,lofi:1.6,focus:1.25}[T[cur].kind]??1.4);
+  const gainDb=()=>{ const l=level(); return l>0?20*Math.log10(l):-Infinity; };
   return {tracks:T,stations:T,start,play,pause,stop,toggle,select,next:()=>select(cur+1),prev:()=>select(cur-1),vol,pos,yieldTo,dispose,
     get yielded(){ return yielded; },
     fetch(){ /* nothing to fetch: every station is synthesized */ },
@@ -249,121 +256,187 @@ export function createMusic(o={}){
     get playing(){ return mode==="play"; }, get step(){ return step; }, get steps(){ return STEPS; },
     get loading(){ return false; }, get sounding(){ return !!voice; }, get started(){ return started; },
     get seekT(){ return seekT; }, get volT(){ return volT; },
-    gain:()=>factor(step),
+    gain:()=>factor(step), level, gainDb,
     held(){ return {pieces:0,bytes:0,voices:(voice?1:0)+fading.size}; },
     state(){ return {want:T[cur].id,paused:mode!=="play",bed:!!voice,pos:pos(),track:cur,station:cur,
-      freq:T[cur].freq,title:T[cur].title,mode,step,loading:false}; }};
+      freq:T[cur].freq,title:T[cur].title,mode,step,loading:false,level:level(),gainDb:gainDb()}; }};
 }
 
 export function createCDPlayer(THREE, c){
   const V3=THREE.Vector3;
   const g=c.root.getObjectByName("gear_discman"); if(!g) return null;
-  const M=c.music, parts=g.children.filter(o=>o.isMesh&&o.geometry?.attributes?.position);
-  g.updateWorldMatrix(true,true);
-  const bbox=o=>{ o.geometry.computeBoundingBox(); return o.geometry.boundingBox; };
-  // The player as gear90s.py builds it, in its own frame (x right, y up, z toward the room): a rounded-square shell
-  // (superellipse, 13.2 by 13.6 cm, exponent 2.7) under a silver lid whose top is 2.65 cm up; on the lid's front third
-  // the LCD (22 by 6.5 mm) and under it the four buttons (11 by 5.5 mm, 17 mm apart), their glyphs printed above them.
-  // The shell and lid are untouched; the radio dressing (antenna, speaker grille, labels, dial) is added on top.
-  const A=.066, B=.068, P=2.7, TOP=.0265;
-  const BTN_X=[-.0255,-.0085,.0085,.0255], BTN_Z=.0535;
-  const glass=parts.find(o=>{ const b=bbox(o); return Math.abs(b.max.x-.011)<.0015&&Math.abs(b.min.x+.011)<.0015&&Math.abs((b.min.z+b.max.z)/2-.0385)<.002&&b.max.y-b.min.y<.001; });
-  const digits=parts.find(o=>o!==glass&&(()=>{ const b=bbox(o); return b.max.y-b.min.y<.0002&&b.min.y>.0268&&Math.abs((b.min.z+b.max.z)/2-.039)<.003&&b.max.x-b.min.x<.02; })());
-  if(!glass) return null;
+  const M=c.music;
+  // Hide every original discman mesh (and take it out of the pick map): the radio stands in the same group, on the
+  // same footprint centre, front facing +z toward the room. dispose() puts the discman back as it was.
+  const originals=[]; g.traverse(o=>{ if(o.isMesh) originals.push(o); });
+  const origInteract=originals.filter(o=>c.interact.has(o)).map(o=>[o,c.interact.get(o)]);
+  for(const o of originals){ o.visible=false; c.interact.delete(o); }
   const added=[];   // everything this module adds to the group, for dispose()
+  const pick=new Map();   // mesh -> {part,i}: what a hit on it means
+  const register=(m,part,i)=>{ c.interact.set(m,{kind:"cd",label:"RADIO · TUNE",part,i}); pick.set(m,{part,i}); };
+  const add=(m,part,i)=>{ if(m.isMesh){ m.castShadow=true; m.receiveShadow=true; if(part) register(m,part,i); }
+    g.add(m); added.push(m); return m; };
+  const box=(w,h,d,mat,x,y,z,part,i,name)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    m.position.set(x,y,z); if(name) m.name=name; return add(m,part,i); };
 
-  // ---- the buttons: their triangles come out of the shell's mesh into four of their own, so they can go down when pressed
-  const btns=[];
-  { const src=parts.find(o=>{ const p=o.geometry.attributes.position; for(let i=0;i<p.count;i++) if(Math.abs(p.getX(i)-BTN_X[0])<.006&&Math.abs(p.getZ(i)-BTN_Z)<.003&&p.getY(i)>TOP+.0005) return true; return false; });
-    if(src){ const geo=src.geometry, p=geo.attributes.position, ix=geo.index?Array.from(geo.index.array):[...Array(p.count).keys()];
-      const inBtn=v=>{ const x=p.getX(v), y=p.getY(v), z=p.getZ(v); if(y<.0253||y>.0277||Math.abs(z-BTN_Z)>.0031) return -1;
-        for(let i=0;i<4;i++) if(Math.abs(x-BTN_X[i])<.0059) return i; return -1; };
-      const keep=[], take=[[],[],[],[]];
-      for(let t=0;t+2<ix.length;t+=3){ const a=inBtn(ix[t]); if(a>=0&&inBtn(ix[t+1])===a&&inBtn(ix[t+2])===a) take[a].push(ix[t],ix[t+1],ix[t+2]); else keep.push(ix[t],ix[t+1],ix[t+2]); }
-      if(take.every(t=>t.length)){
-        geo.setIndex(keep);
-        take.forEach((tri,i)=>{ const bg=new THREE.BufferGeometry(); for(const [k,a] of Object.entries(geo.attributes)) bg.setAttribute(k,a); bg.setIndex(tri);
-          const m=new THREE.Mesh(bg,src.material); m.name="gear_discman_btn"+i; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
-          m.castShadow=src.castShadow; m.receiveShadow=src.receiveShadow; m.renderOrder=src.renderOrder; g.add(m); added.push(m);
-          btns.push({mesh:m,y0:m.position.y,press:-1}); }); } } }
+  // cabinet dimensions (metres): the discman's 13.2 cm width, standing 8.8 cm tall, 6.2 cm deep, base on the desk
+  const W=.132, H=.088, D=.062, FRONT=D/2;
+  const BTN_X=[-.045,-.015,.015,.045], BTN_Y=.0105, BTN_Z=.033;
+  const DIAL_Y=.0675, DIAL_Z=.0324, KNOB_Y=.037, KNOB_Z=.034, TUNE_X=.029, VOL_X=.051;
+  const VOL_C=new V3(VOL_X,KNOB_Y,KNOB_Z+.006);
 
-  // ---- the volume wheel: a knurled thumbwheel in a slot in the lid, right of the dial, standing 2.2 mm proud of it; you roll
-  // it back to turn the radio up. VOL is printed in front of it.
-  const WR=.0065, WW=.0046, WX=.046, WZ=.034, WOUT=.0022, CHORD=2*Math.sqrt(WR*WR-(WR-WOUT)**2);
-  const wAxis=new V3(1,0,0), wC=new V3(WX,TOP+WOUT-WR,WZ);
-  const wheel=new THREE.Group(), spin=new THREE.Group(); wheel.name="gear_discman_wheel"; wheel.add(spin);
-  { const sh=new THREE.Shape(), NT=40;
-    for(let i=0;i<NT;i++){ const a0=i/NT*Math.PI*2, da=Math.PI*2/NT;
-      for(const [f,r] of [[0,WR],[.42,WR],[.55,WR-.00045],[.92,WR-.00045]]){ const a=a0+da*f; if(i===0&&f===0) sh.moveTo(Math.cos(a)*r,Math.sin(a)*r); else sh.lineTo(Math.cos(a)*r,Math.sin(a)*r); } }
-    sh.closePath();
-    const eg=new THREE.ExtrudeGeometry(sh,{depth:WW-.0006,bevelEnabled:true,bevelThickness:.0003,bevelSize:.00018,bevelSegments:1,curveSegments:1});
-    eg.translate(0,0,-(WW-.0006)/2); eg.computeVertexNormals();
-    const rim=new THREE.Mesh(eg,new THREE.MeshStandardMaterial({color:"#5a4632",roughness:.42,metalness:0})); rim.name="gear_discman_wheel_rim"; spin.add(rim);
-    // its faces: a ring pressed into each, catching a little light on the side you see
-    const hub=new THREE.Mesh(new THREE.RingGeometry(.0011,WR-.0011,40),new THREE.MeshStandardMaterial({color:"#33271a",roughness:.42,metalness:0,side:THREE.DoubleSide}));
-    hub.position.z=WW/2+.00002; spin.add(hub); const hub2=hub.clone(); hub2.position.z=-hub.position.z; spin.add(hub2);
-    // (the extrusion's axis is its z: turned onto the wheel's)
-    wheel.quaternion.setFromUnitVectors(new V3(0,0,1),wAxis); wheel.position.copy(wC);
-    // the slot in the lid it comes out of, and the print in front of it
-    const slot=new THREE.Mesh(new THREE.PlaneGeometry(WW+.0014,CHORD+.0014).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:"#0b0c0e"}));
-    slot.position.set(WX,TOP+.00005,WZ); slot.name="gear_discman_slot"; g.add(slot); added.push(slot);
-    const pc=document.createElement("canvas"); pc.width=256; pc.height=128; const pg=pc.getContext("2d");
-    pg.fillStyle="#fff"; pg.font='700 74px "Helvetica Neue",Arial,sans-serif'; pg.textAlign="center"; pg.textBaseline="middle"; pg.fillText("VOL",128,70);
-    const ptex=new THREE.CanvasTexture(pc);
-    const print=new THREE.Mesh(new THREE.PlaneGeometry(.008,.004).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:"#3a2c1c",roughness:.6,alphaMap:ptex,transparent:true,depthWrite:false}));
-    print.position.set(WX,TOP+.00005,WZ+CHORD/2+.0032); print.name="gear_discman_volprint"; g.add(print); added.push(print); }
-  g.add(wheel); added.push(wheel);
-  let wAng=0, wAngTo=0;
+  // ---- procedural textures: teak grain for the cabinet, woven cloth for the speaker
+  function canvasTex(w,h,draw){ const cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+    draw(cv.getContext("2d"),w,h); const t=new THREE.CanvasTexture(cv);
+    t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }
+  const woodTex=canvasTex(512,256,(x,w,h)=>{
+    const grad=x.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,"#7a4a26"); grad.addColorStop(.5,"#6b3f20"); grad.addColorStop(1,"#5d351b");
+    x.fillStyle=grad; x.fillRect(0,0,w,h);
+    for(let i=0;i<90;i++){ const y0=Math.random()*h, amp=1+Math.random()*3, dark=Math.random()<.7;
+      x.strokeStyle=dark?`rgba(43,22,8,${.12+Math.random()*.25})`:`rgba(196,138,80,${.10+Math.random()*.18})`;
+      x.lineWidth=.6+Math.random()*2.2; x.beginPath();
+      for(let px=0;px<=w;px+=16) x.lineTo(px,y0+Math.sin(px/70+i)*amp+Math.sin(px/23+i*2)*amp*.4);
+      x.stroke(); }
+    for(let i=0;i<5;i++){ const kx=40+Math.random()*(w-80), ky=20+Math.random()*(h-40);
+      for(let r=9;r>1;r-=2){ x.strokeStyle=`rgba(40,20,7,${.10+(9-r)*.03})`; x.lineWidth=1.4;
+        x.beginPath(); x.ellipse(kx,ky,r*1.9,r,0,0,Math.PI*2); x.stroke(); } } });
+  woodTex.wrapS=woodTex.wrapT=THREE.RepeatWrapping;
+  const clothTex=canvasTex(256,160,(x,w,h)=>{
+    x.fillStyle="#4a2c22"; x.fillRect(0,0,w,h);
+    for(let j=0;j<h;j+=6) for(let i=0;i<w;i+=6){
+      x.fillStyle=((i+j)/6)%2?"rgba(214,178,124,.55)":"rgba(122,72,44,.65)";
+      x.fillRect(i+((j/6)%2)*3,j,4,3); }
+    x.fillStyle="rgba(30,16,10,.25)";
+    for(let j=0;j<h;j+=6) x.fillRect(0,j+4,w,1); });
+  clothTex.wrapS=clothTex.wrapT=THREE.RepeatWrapping; clothTex.repeat.set(2,1.4);
 
-  // ---- radio dressing: a telescopic antenna at the back-left corner, a speaker grille on the lid's left, and printed
-  // labels under the buttons. New meshes only, in their own materials — the baked shell and its lightmaps are untouched.
-  const ANT_BASE=new V3(-.052,TOP,-.052), ANT_LEN=.075;
-  { const chrome=new THREE.MeshStandardMaterial({color:"#c9ccd1",roughness:.3,metalness:.85});
-    const dark=new THREE.MeshStandardMaterial({color:"#33271a",roughness:.45,metalness:.1});
-    const ant=new THREE.Group(); ant.name="gear_radio_antenna"; ant.position.copy(ANT_BASE);
-    ant.rotation.set(-.36,0,.58);   // leaning up, back and to the left, as a desk radio's does
-    const base=new THREE.Mesh(new THREE.CylinderGeometry(.0034,.004,.0045,20),dark); base.position.y=.002; ant.add(base);
-    const lower=new THREE.Mesh(new THREE.CylinderGeometry(.0011,.0013,.04,12),chrome); lower.position.y=.024; ant.add(lower);
-    const upper=new THREE.Mesh(new THREE.CylinderGeometry(.00065,.00085,.038,10),chrome); upper.position.y=.056; ant.add(upper);
-    const tip=new THREE.Mesh(new THREE.SphereGeometry(.002,14,10),chrome); tip.position.y=ANT_LEN+.002; ant.add(tip);
-    ant.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
-    g.add(ant); added.push(ant); }
-  { const gc=document.createElement("canvas"); gc.width=gc.height=256; const gg=gc.getContext("2d");
-    gg.strokeStyle="rgba(58,38,20,.75)"; gg.lineWidth=5;
-    gg.beginPath(); gg.arc(128,128,118,0,Math.PI*2); gg.stroke();
-    gg.fillStyle="rgba(58,38,20,.55)";
-    for(let y=22;y<235;y+=17) for(let x=22+((y/17|0)%2)*8;x<235;x+=17){
-      if(Math.hypot(x-128,y-128)<108){ gg.beginPath(); gg.arc(x,y,4.4,0,Math.PI*2); gg.fill(); } }
-    const gtex=new THREE.CanvasTexture(gc); gtex.colorSpace=THREE.SRGBColorSpace; gtex.anisotropy=8;
-    const grille=new THREE.Mesh(new THREE.PlaneGeometry(.036,.036).rotateX(-Math.PI/2),
-      new THREE.MeshStandardMaterial({map:gtex,transparent:true,roughness:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
-    grille.position.set(-.04,TOP+.00007,0); grille.name="gear_radio_speaker"; grille.renderOrder=1;
-    g.add(grille); added.push(grille); }
-  { const lc=document.createElement("canvas"); lc.width=1024; lc.height=96; const lg2=lc.getContext("2d");
-    lg2.fillStyle="#fff"; lg2.font='700 52px "Helvetica Neue",Arial,sans-serif'; lg2.textAlign="center"; lg2.textBaseline="middle";
-    ["PREV","PLAY","STOP","NEXT"].forEach((s,i)=>lg2.fillText(s,128+i*256,52));
-    const ltex=new THREE.CanvasTexture(lc); ltex.anisotropy=8;
-    const labels=new THREE.Mesh(new THREE.PlaneGeometry(.068,.0064).rotateX(-Math.PI/2),
-      new THREE.MeshStandardMaterial({color:"#3a2c1c",roughness:.6,alphaMap:ltex,transparent:true,depthWrite:false}));
-    labels.position.set(0,TOP+.00006,.0638); labels.name="gear_radio_labels"; labels.renderOrder=1;
-    g.add(labels); added.push(labels); }
+  const wood=new THREE.MeshStandardMaterial({map:woodTex,color:"#cfa87c",roughness:.58,metalness:0});
+  const woodFront=new THREE.MeshStandardMaterial({map:woodTex,color:"#f2ddc0",roughness:.52,metalness:0});
+  const woodDark=new THREE.MeshStandardMaterial({map:woodTex,color:"#8a6a48",roughness:.62,metalness:0});
+  const brass=new THREE.MeshStandardMaterial({color:"#b08a3e",roughness:.34,metalness:.85});
+  const chrome=new THREE.MeshStandardMaterial({color:"#c9ccd1",roughness:.28,metalness:.9});
+  const bakelite=new THREE.MeshStandardMaterial({color:"#2e1d12",roughness:.38,metalness:.05});
+  const cream=new THREE.MeshStandardMaterial({color:"#efe3c2",roughness:.5,metalness:0});
+  const rubber=new THREE.MeshStandardMaterial({color:"#17130f",roughness:.9,metalness:0});
+  const dark=new THREE.MeshStandardMaterial({color:"#1d130b",roughness:.8,metalness:0});
+  const cloth=new THREE.MeshStandardMaterial({map:clothTex,roughness:.95,metalness:0});
 
-  // ---- the dial: a canvas over the glass, lit by the bake like the glass it covers, with a warm amber backlight
-  const LW=.022, LH=.0065, LZ=.0385, LY=.027+.00004;
+  // ---- the cabinet: carcass, front panel, crown and plinth trims, side cheeks, corner posts, feet, side vents
+  box(W-.006,.080,.056,wood,0,.046,-.002,"body",undefined,"gear_radio_cabinet");
+  box(W-.010,.076,.006,woodFront,0,.046,.028,"body",undefined,"gear_radio_front");
+  box(W,.006,D,woodDark,0,.085,0,"body",undefined,"gear_radio_crown");
+  box(W,.007,D,woodDark,0,.0065,0,"body",undefined,"gear_radio_plinth");
+  for(const sx of [-1,1]){
+    box(.006,.082,.060,wood,sx*.063,.045,-.001,"body");
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.076,14),woodDark);
+    post.position.set(sx*.062,.046,.028); add(post,"body");
+    for(let i=0;i<4;i++) box(.0016,.0022,.028,dark,sx*(W/2+.0004),.056+i*.0065,-.006,"body");   // side vents
+    for(const sz of [-1,1]){ const foot=new THREE.Mesh(new THREE.CylinderGeometry(.006,.0065,.003,16),rubber);
+      foot.position.set(sx*.052,.0015,sz*.020); add(foot,"body"); } }
+  box(W-.012,.074,.002,woodDark,0,.046,-.0305,"body");   // back panel
+  box(.118,.0025,.002,brass,0,.0505,FRONT+.0005,"body");   // brass stringing under the dial
+  box(.002,.032,.002,woodDark,.006,.036,FRONT+.0005,"body");   // divider: speaker | knobs
+
+  // brand plate on the crown's front face
+  const plateTex=canvasTex(512,72,(x,w,h)=>{ x.fillStyle="#a8823c"; x.fillRect(0,0,w,h);
+    x.strokeStyle="rgba(60,38,8,.8)"; x.lineWidth=4; x.strokeRect(5,5,w-10,h-10);
+    x.fillStyle="#33200a"; x.textAlign="center"; x.textBaseline="middle";
+    x.font='700 40px Georgia,"Times New Roman",serif'; x.fillText("KASHI RADIO",w/2,h/2-8);
+    x.font='700 17px Georgia,serif'; x.fillText("· INDIA ·",w/2,h/2+24); });
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.044,.0062),
+    new THREE.MeshStandardMaterial({map:plateTex,roughness:.35,metalness:.6}));
+  plate.position.set(0,.085,FRONT+.0004); plate.name="gear_radio_plate"; add(plate,"body");
+
+  // ---- the dial: the drawLCD canvas as a cream frequency glass across the upper front, brass-framed, warmly lit
   const CW=704, CH=208, cv=document.createElement("canvas"); cv.width=CW; cv.height=CH; const lg=cv.getContext("2d");
   const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8; tex.channel=0;
-  const lcdGeo=new THREE.PlaneGeometry(LW,LH).rotateX(-Math.PI/2); lcdGeo.translate(0,LY,LZ);
-  { // the glass's light map coordinates, corner by corner, for the canvas's corners
-    const gp=glass.geometry.attributes.position, gn=glass.geometry.attributes.normal, gu=glass.geometry.attributes.uv1||glass.geometry.attributes.uv, lp=lcdGeo.attributes.position, u1=new Float32Array(lp.count*2);
-    for(let i=0;i<lp.count;i++){ let best=-1, bd=1e9; for(let j=0;j<gp.count;j++){ if(gn&&gn.getY(j)<.9) continue;   // the top face's corners (not the sides' that share them)
-        const d=Math.hypot(gp.getX(j)-lp.getX(i),gp.getY(j)-.027,gp.getZ(j)-lp.getZ(i)); if(d<bd){ bd=d; best=j; } }
-      u1[i*2]=best>=0?gu.getX(best):0; u1[i*2+1]=best>=0?gu.getY(best):0; }
-    lcdGeo.setAttribute("uv1",new THREE.BufferAttribute(u1,2)); }
-  const lcdMat=glass.material.clone(); lcdMat.onBeforeCompile=glass.material.onBeforeCompile; lcdMat.customProgramCacheKey=glass.material.customProgramCacheKey;
-  Object.assign(lcdMat,{map:tex,emissiveMap:tex,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  lcdMat.color.set("#ffffff"); lcdMat.emissive.set("#ffab4a"); lcdMat.emissiveIntensity=0;
-  const lcd=new THREE.Mesh(lcdGeo,lcdMat); lcd.name="gear_discman_lcd"; lcd.position.copy(glass.position); lcd.quaternion.copy(glass.quaternion); g.add(lcd); added.push(lcd);
-  if(digits) digits.visible=false;   // the bake's digits ("07 3:41"): the canvas shows the station
+  box(.110,.036,.003,dark,0,DIAL_Y,.0305,"lcd",undefined,"gear_radio_dial_recess");
+  const lcdMat=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:"#ffab4a",emissiveIntensity:0,roughness:.42,metalness:0});
+  const lcd=new THREE.Mesh(new THREE.PlaneGeometry(.104,.031),lcdMat);
+  lcd.position.set(0,DIAL_Y,DIAL_Z); lcd.name="gear_discman_lcd"; add(lcd,"lcd"); lcd.castShadow=false;
+  for(const [w,h,x,y] of [[.110,.0026,0,DIAL_Y+.0173],[.110,.0026,0,DIAL_Y-.0173],
+                          [.0026,.037,-.0537,DIAL_Y],[.0026,.037,.0537,DIAL_Y]])
+    box(w,h,.0022,brass,x,y,DIAL_Z+.0004,"lcd");
+  const dialGlass=new THREE.Mesh(new THREE.PlaneGeometry(.104,.031),
+    new THREE.MeshStandardMaterial({color:"#fff4dc",transparent:true,opacity:.10,roughness:.12,metalness:0,depthWrite:false}));
+  dialGlass.position.set(0,DIAL_Y,DIAL_Z+.0012); dialGlass.renderOrder=2; add(dialGlass,"lcd");
+  dialGlass.castShadow=false; dialGlass.receiveShadow=false;
+  const dialLamp=new THREE.PointLight("#ffb45e",0,.16,2);   // the dial lamp spilling onto the knobs and keys
+  dialLamp.position.set(0,DIAL_Y,.058); add(dialLamp);
+
+  // ---- speaker: woven cloth lower-left behind wooden slats
+  box(.056,.034,.003,dark,-.034,.036,.0305,"body");
+  const grille=new THREE.Mesh(new THREE.PlaneGeometry(.052,.030),cloth);
+  grille.position.set(-.034,.036,.0322); grille.name="gear_radio_speaker"; add(grille,"body"); grille.castShadow=false;
+  for(let i=0;i<5;i++) box(.003,.030,.002,woodDark,-.054+i*.010,.036,.0328,"body");
+  box(.056,.0025,.002,woodDark,-.034,.0522,.0324,"body");
+  box(.056,.0025,.002,woodDark,-.034,.0198,.0324,"body");
+
+  // ---- the two brass-capped bakelite knobs lower-right: tuning (left) and volume (right, the old wheel's part)
+  function makeKnob(x,r,part,name){
+    const grp=new THREE.Group(); grp.name=name; grp.position.set(x,KNOB_Y,KNOB_Z);
+    const spin=new THREE.Group(); grp.add(spin);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.04,.011,36).rotateX(Math.PI/2),bakelite); spin.add(body);
+    for(let i=0;i<16;i++){ const a=i/16*Math.PI*2;
+      const rib=new THREE.Mesh(new THREE.BoxGeometry(.0016,.0032,.009),bakelite);
+      rib.position.set(Math.cos(a)*r,Math.sin(a)*r,0); rib.rotation.z=a; spin.add(rib); }
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(r*.62,r*.62,.0022,32).rotateX(Math.PI/2),brass);
+    cap.position.z=.0062; spin.add(cap);
+    const mark=new THREE.Mesh(new THREE.BoxGeometry(.0018,r*.66,.0016),cream);
+    mark.position.set(0,r*.36,.0076); spin.add(mark);
+    const collar=new THREE.Mesh(new THREE.CylinderGeometry(r*1.12,r*1.12,.002,36).rotateX(Math.PI/2),brass);
+    collar.position.z=-.006; grp.add(collar);
+    add(grp);
+    grp.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; register(o,part); } });
+    return {group:grp,spin};
+  }
+  const volKnob=makeKnob(VOL_X,.0105,"wheel","gear_discman_wheel");
+  const tuneKnob=makeKnob(TUNE_X,.009,"tune","gear_radio_tuning");
+  const wheel=volKnob.group, spin=volKnob.spin;
+  const volAng=()=>2.2-(M.step/M.steps)*4.4;   // step 0 at lower-left, full at lower-right, clockwise up
+  let wAng=volAng(), wAngTo=wAng; spin.rotation.z=wAng;
+  const tuneAngFor=f=>2.2-((f-87.5)/21)*4.4;
+  let tuneAng=tuneAngFor(M.tracks[M.track].freq); tuneKnob.spin.rotation.z=tuneAng;
+  const knobLabelTex=canvasTex(512,72,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle="#3a2410";
+    x.font='700 36px "Helvetica Neue",Arial,sans-serif'; x.textAlign="center"; x.textBaseline="middle";
+    x.fillText("TUNE",143,h/2); x.fillText("VOL",368,h/2); });
+  const knobLabels=new THREE.Mesh(new THREE.PlaneGeometry(.05,.007),
+    new THREE.MeshStandardMaterial({map:knobLabelTex,transparent:true,roughness:.6,depthWrite:false}));
+  knobLabels.position.set(.04,.0225,FRONT+.0006); knobLabels.renderOrder=1; add(knobLabels,"body");
+  knobLabels.castShadow=false;
+
+  // ---- four piano keys along the bottom front; they press in (-z)
+  box(.112,.013,.002,dark,0,BTN_Y,.0308,"body");
+  const btns=[];
+  ["<< PREV",">|| PLAY","■ STOP",">> NEXT"].forEach((label,i)=>{
+    const key=new THREE.Mesh(new THREE.BoxGeometry(.024,.009,.007),cream);
+    key.name="gear_discman_btn"+i; key.position.set(BTN_X[i],BTN_Y,BTN_Z); add(key,"btn",i);
+    const lt=canvasTex(384,128,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle="#3a2410";
+      x.font='700 52px "Helvetica Neue",Arial,sans-serif'; x.textAlign="center"; x.textBaseline="middle";
+      x.fillText(label,w/2,h/2+2); });
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(.022,.0074),
+      new THREE.MeshStandardMaterial({map:lt,transparent:true,roughness:.55,depthWrite:false}));
+    face.position.z=.0036; face.renderOrder=1; key.add(face); register(face,"btn",i);
+    btns.push({mesh:key,z0:BTN_Z,press:-1}); });
+
+  // ---- telescopic antenna from the top-left of the crown, leaning up, back and to the left
+  const ANT_BASE=new V3(-.052,H,-.018);
+  const ant=new THREE.Group(); ant.name="gear_radio_antenna"; ant.position.copy(ANT_BASE);
+  ant.rotation.set(-.30,0,.85);
+  { const mount=new THREE.Mesh(new THREE.CylinderGeometry(.0042,.005,.006,18),bakelite); mount.position.y=.002; ant.add(mount);
+    const collar=new THREE.Mesh(new THREE.CylinderGeometry(.0026,.0026,.004,16),brass); collar.position.y=.006; ant.add(collar);
+    let y=.007;
+    for(const [len,r] of [[.028,.00125],[.024,.0009],[.018,.0006]]){
+      const seg=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.15,len,10),chrome);
+      seg.position.y=y+len/2; ant.add(seg); y+=len; }
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(.0021,14,10),chrome); tip.position.y=y+.002; ant.add(tip); }
+  add(ant);
+  ant.traverse(o=>{ if(o.isMesh){ o.castShadow=true; register(o,"body"); } });
+  ant.updateMatrix();
+  const ANT_TIP=new V3(0,.079,0).applyMatrix4(ant.matrix);
+  const ANT_MID=new V3(0,.042,0).applyMatrix4(ant.matrix);
+  g.updateWorldMatrix(true,true);
 
   // segments, drawn as a backlit dial's are: all of them faintly there, the lit ones dark brown, leaning a little
   const ON="rgba(62,32,8,.94)", GHOST="rgba(62,32,8,.10)", ACCENT="#b33a00", LEAN=.06;
@@ -465,13 +538,17 @@ export function createCDPlayer(THREE, c){
     tex.needsUpdate=true;
   }
 
-  // ---- the parts you can press: boxes a little bigger than the buttons (their glyphs included) and than the wheel, never drawn
-  const pick=new Map(), hidden=new THREE.MeshBasicMaterial({visible:false});
-  const proxy=(geo,part,i)=>{ const m=new THREE.Mesh(geo,hidden); m.name="gear_discman_hit_"+part+(i??""); m.visible=false; g.add(m); added.push(m);
-    c.interact.set(m,{kind:"cd",label:"RADIO · TUNE",part,i}); pick.set(m,{part,i}); return m; };
-  BTN_X.forEach((x,i)=>{ const m=proxy(new THREE.BoxGeometry(.0145,.0034,.0118),"btn",i); m.position.set(x,TOP+.0012,.0512); });
-  { const m=proxy(new THREE.BoxGeometry(.0115,.006,CHORD+.0105),"wheel"); m.position.set(WX,TOP+.0012,WZ+.0022); }
-  const partOf=h=>pick.get(h)||(h===glass||h===digits?{part:"lcd"}:{part:"body"});
+  // ---- the parts you can press: invisible proxies a little bigger than the keys, knobs and dial, standing proud
+  // of the cabinet's own proxy so a hit lands on the part in front, never on the body behind it
+  const hidden=new THREE.MeshBasicMaterial({visible:false});
+  const proxy=(geo,part,i,x,y,z)=>{ const m=new THREE.Mesh(geo,hidden); m.name="gear_discman_hit_"+part+(i??"");
+    m.visible=false; m.position.set(x,y,z); g.add(m); added.push(m); register(m,part,i); return m; };
+  BTN_X.forEach((x,i)=>proxy(new THREE.BoxGeometry(.027,.014,.014),"btn",i,x,BTN_Y,.034));
+  proxy(new THREE.BoxGeometry(.026,.026,.018),"wheel",undefined,VOL_X,KNOB_Y,.036);
+  proxy(new THREE.BoxGeometry(.024,.024,.018),"tune",undefined,TUNE_X,KNOB_Y,.036);
+  proxy(new THREE.BoxGeometry(.112,.038,.012),"lcd",undefined,0,DIAL_Y,.034);
+  proxy(new THREE.BoxGeometry(W,H,D),"body",undefined,0,H/2,0);
+  const partOf=h=>pick.get(h)||{part:"body"};
   g.updateWorldMatrix(true,true);
 
   // ---- sounds of its own: a small warm plastic click and the wheel's detents (tuning static is the music's)
@@ -509,20 +586,21 @@ export function createCDPlayer(THREE, c){
   function preset(i,heard=!!(c.audio&&c.audio())){ if(i<0||i>=M.tracks.length) return false;
     const b=btns[3]; if(b) b.press=performance.now(); snd("press"); light_();
     claim("skip"); c.soundOn&&c.soundOn(); M.select(i); sayStation("Tuning to "); return true; }
-  function turn(d){ claim("turn"); const was=M.step; if(!M.vol(M.step+d)){ snd("end"); return false; } wAngTo-=(M.step-was)*Math.PI*2/24; snd("tick"); light_(); say("Volume "+M.step+" of "+M.steps,true); return true; }
+  function turn(d){ claim("turn"); const was=M.step; if(!M.vol(M.step+d)){ snd("end"); return false; } wAngTo=volAng(); snd("tick"); light_(); say("Volume "+M.step+" of "+M.steps,true); return true; }
   let sayT=0;
   function say(text,soft){ if(!c.live) return; const now=performance.now(); if(soft&&now-sayT<700) return; sayT=now; c.live(text); }
   function act(h,heard){ const p=partOf(h); if(!near) return;
     if(p.part==="btn") press(p.i,heard);
     else if(p.part==="wheel") turn(1);
+    else if(p.part==="tune") press(3,heard);
     else if(p.part==="lcd"){ claim("look"); nameT=performance.now(); light_(); snd("press"); sayStation(); } }
-  // the wheel: a drag up turns it up, a tap above its middle a step up, below a step down
+  // the volume knob: a drag up turns it up, a tap above its middle a step up, below a step down
   let hold=null, acc=0, accT=0;
   function grab(h,e){ const p=partOf(h); if(!near||p.part!=="wheel") return false; hold={y:e.clientY,x:e.clientX,s:M.step,moved:false}; light_(); return true; }
   function drag(e){ if(!hold) return; const dy=hold.y-e.clientY; if(Math.abs(dy)>4) hold.moved=true; if(!hold.moved) return;
     const want=Math.max(0,Math.min(M.steps,hold.s+Math.round(dy/14))); if(want!==M.step) turn(want-M.step); }
   function release(e){ const h=hold; hold=null; if(!h||h.moved||!e) return;
-    const s=wC.clone().applyMatrix4(g.matrixWorld).project(c.view()), cy=(-s.y*.5+.5)*innerHeight; turn(e.clientY<cy?1:-1); }
+    const s=VOL_C.clone().applyMatrix4(g.matrixWorld).project(c.view()), cy=(-s.y*.5+.5)*innerHeight; turn(e.clientY<cy?1:-1); }
   // the mouse wheel over the radio: a notch a step (up louder); a trackpad's small deltas add up, 50 px a step
   function wheelIn(h,dy){ if(!near) return false; const now=performance.now(); if(now-accT>350) acc=0; accT=now;
     if(Math.abs(dy)>=50){ acc=0; turn(dy<0?1:-1); return true; }
@@ -537,14 +615,15 @@ export function createCDPlayer(THREE, c){
     if(!near) return "RADIO · TUNE · "+s.freq.toFixed(1)+" "+name;
     if(p.part==="btn") return ["PREVIOUS STATION",M.playing&&!M.yielded?"PAUSE":"PLAY","STOP","NEXT STATION"][p.i];
     if(p.part==="wheel") return "VOLUME · "+M.step;
+    if(p.part==="tune") return "TUNING · NEXT STATION";
     return s.freq.toFixed(1)+" FM · "+name+" · "+(M.mode==="stop"?"OFF":held()?"PAUSED":"PLAYING"); }
 
-  // ---- the close-up: looking down at the lid from its front right, the whole radio (antenna included) in the picture
-  const EL=THREE.MathUtils.degToRad(57), AZ=THREE.MathUtils.degToRad(11);
-  const LOOK=new V3(.003,.018,.006);
-  const outline=[]; for(let k=0;k<48;k++){ const t=k/48*Math.PI*2, cx=Math.cos(t), sz=Math.sin(t);
-    const x=A*Math.sign(cx)*Math.pow(Math.abs(cx),2/P), z=B*Math.sign(sz)*Math.pow(Math.abs(sz),2/P); outline.push(new V3(x,0,z),new V3(x,TOP,z)); }
-  outline.push(ANT_BASE.clone(),new V3(-.073,.052,-.066),new V3(-.092,.082,-.078));   // the antenna's base, middle and tip
+  // ---- the close-up: a front three-quarter view of the upright radio, the whole cabinet and antenna in the picture
+  const EL=THREE.MathUtils.degToRad(24), AZ=THREE.MathUtils.degToRad(14);
+  const LOOK=new V3(0,.045,0);
+  const outline=[];
+  for(const x of [-W/2,W/2]) for(const y of [0,H]) for(const z of [-D/2,D/2]) outline.push(new V3(x,y,z));
+  outline.push(ANT_BASE.clone(),ANT_MID.clone(),ANT_TIP.clone());
   function shot(){
     g.updateWorldMatrix(true,false);
     const cam=c.view(), tv=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)), asp=innerWidth/innerHeight, th=tv*asp;
@@ -553,38 +632,45 @@ export function createCDPlayer(THREE, c){
     const tgt=LOOK.clone().applyMatrix4(g.matrixWorld);
     // the camera's own axes, looking along -dir with the world's up
     const right=new V3().crossVectors(new V3(0,1,0),dir).normalize(), up=new V3().crossVectors(dir,right).normalize();
-    // how far back it stands for every point of the outline to fall inside 84% of the width and 74% of the height (the page's
-    // bar along the top and its buttons at the bottom keep clear)
+    // how far back it stands for every point of the outline to fall inside 92% of the width and ~87% of the height
+    // (the antenna tip sets the distance; any tighter a fit and the dial and keys shrink away)
     let d=.12; const w=new V3();
     for(const p of outline){ w.copy(p).applyMatrix4(g.matrixWorld).sub(tgt);
       const f=w.dot(dir), r=Math.abs(w.dot(right)), u=w.dot(up);
-      d=Math.max(d,f+r/(th*.84),f+(u>0?u/(tv*.7):-u/(tv*.78))); }
+      d=Math.max(d,f+r/(th*.92),f+(u>0?u/(tv*.86):-u/(tv*.88))); }
     return {tgt,pos:tgt.clone().addScaledVector(dir,d)};
   }
   function limits(ctl){ const s=shot(), o=s.pos.clone().sub(s.tgt), az=Math.atan2(o.x,o.z), po=Math.acos(o.y/o.length()), d=o.length();
     ctl.minAzimuthAngle=az-.6; ctl.maxAzimuthAngle=az+.6; ctl.minPolarAngle=Math.max(.12,po-.45); ctl.maxPolarAngle=Math.min(1.32,po+.5);
     ctl.minDistance=Math.min(.12,d*.6); ctl.maxDistance=Math.max(.7,d*1.8); }
   function setNear(v){ if(near===v) return; near=v; if(v){ nameT=performance.now(); light_(); } else { hold=null; acc=0; } }
-  function dispose(){   // take the dressing, dial and proxies back off; the shell's own meshes stay as the scene made them
-    for(const m of added){ c.interact.delete(m); m.traverse?.(o=>{ o.geometry?.dispose?.();
+  function dispose(){   // take the radio back off and put the discman's meshes and pick entries back as they were
+    for(const m of added){ c.interact.delete(m); m.traverse?.(o=>{ c.interact.delete(o); o.geometry?.dispose?.();
       const mats=Array.isArray(o.material)?o.material:[o.material];
       for(const mt of mats){ if(!mt) continue; mt.map?.dispose?.(); mt.alphaMap?.dispose?.(); if(mt!==hidden) mt.dispose?.(); } });
       m.parent?.remove(m); }
-    hidden.dispose(); tex.dispose(); if(digits) digits.visible=true; }
-
+    hidden.dispose(); tex.dispose();
+    for(const o of originals) o.visible=true;
+    for(const [o,info] of origInteract) c.interact.set(o,info); }
   // ---- once a frame
-  const PRESS=.0007;
+  const PRESS=.0014;
   function frame(dt){
     const now=performance.now();
     for(const b of btns){ if(b.press<0) continue; const k=(now-b.press)/1000, e=k<.04?k/.04:k<.13?1:Math.max(0,1-(k-.13)/.09);
-      b.mesh.position.y=b.y0-e*PRESS; if(k>.25){ b.press=-1; b.mesh.position.y=b.y0; } }
+      b.mesh.position.z=b.z0-e*PRESS; if(k>.25){ b.press=-1; b.mesh.position.z=b.z0; } }
     if(wAng!==wAngTo){ wAng+=(wAngTo-wAng)*Math.min(1,dt*(c.reduce?60:18)); if(Math.abs(wAngTo-wAng)<1e-4) wAng=wAngTo; spin.rotation.z=wAng; }
+    // the tuning knob turns to the station, easing with the needle
+    const tuneTo=tuneAngFor(dispFreq);
+    if(tuneAng!==tuneTo){ tuneAng+=(tuneTo-tuneAng)*Math.min(1,dt*(c.reduce?60:7));
+      if(Math.abs(tuneTo-tuneAng)<1e-4) tuneAng=tuneTo; tuneKnob.spin.rotation.z=tuneAng; }
     // the needle glides slowly and smoothly to the tuned station (at once, with reduced motion)
     const target=station().freq;
     if(dispFreq!==target){ dispFreq=c.reduce?target:dispFreq+(target-dispFreq)*Math.min(1,dt*2.1);
       if(Math.abs(target-dispFreq)<.004) dispFreq=target; }
-    // the backlight: on in the close-up, and for a few seconds after a press anywhere; it comes up and fades like a dial lamp
-    const want=near||now-actT<5000?1:0; if(light!==want){ light+=(want-light)*Math.min(1,dt*(want>light?5.5:1.8)); if(Math.abs(want-light)<.004) light=want; lcdMat.emissiveIntensity=1.15*light; }
+    // the dial lamp: lit in the close-up, while playing, and for a few seconds after a press anywhere
+    const want=near||M.playing||now-actT<5000?1:0;
+    if(light!==want){ light+=(want-light)*Math.min(1,dt*(want>light?5.5:1.8)); if(Math.abs(want-light)<.004) light=want;
+      lcdMat.emissiveIntensity=1.15*light; dialLamp.intensity=.0005*light; }
     const k=lcdKey(now); if(k!==drawn){ drawn=k; drawLCD(now); }
   }
   drawLCD(performance.now());
@@ -592,8 +678,8 @@ export function createCDPlayer(THREE, c){
   return {group:g,buttons:btns.map(b=>b.mesh),wheel,lcd,canvas:cv,
     get near(){ return near; }, setNear, shot, limits, act, grab, drag, release, scroll:wheelIn, key, tip, frame, press, turn, preset, title, dispose,
     get screen(){ return screen(performance.now()); }, get light(){ return light; },
-    get busy(){ return btns.some(b=>b.press>=0)||wAng!==wAngTo||(light>0&&light<1)||dispFreq!==station().freq; },
+    get busy(){ return btns.some(b=>b.press>=0)||wAng!==wAngTo||Math.abs(tuneAng-tuneAngFor(dispFreq))>1e-4||(light>0&&light<1)||dispFreq!==station().freq; },
     // where a point of the radio (its own frame, metres) is on the screen, for tests
     toScreen(x,y,z){ const v=new V3(x,y,z).applyMatrix4(g.matrixWorld).project(c.view()); return {x:(v.x*.5+.5)*innerWidth,y:(-v.y*.5+.5)*innerHeight}; },
-    parts:{btn:BTN_X.map((x,i)=>[x,TOP+.0009,BTN_Z]),wheel:[WX,TOP+WOUT,WZ],lcd:[0,LY,LZ],antenna:[ANT_BASE.x,TOP+.05,ANT_BASE.z]}};
+    parts:{btn:BTN_X.map(x=>[x,BTN_Y,BTN_Z+.0035]),wheel:[VOL_X,KNOB_Y,KNOB_Z+.0075],lcd:[0,DIAL_Y,DIAL_Z],antenna:[ANT_MID.x,ANT_MID.y,ANT_MID.z]}};
 }

@@ -1,4 +1,3 @@
-.opencode/omnirush/
 node_modules/
 dist/
 .env*
@@ -7,3 +6,4 @@ dist/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.opencode/

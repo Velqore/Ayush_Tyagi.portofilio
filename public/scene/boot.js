@@ -13,7 +13,7 @@
     want=!navigator.connection?.saveData&&(at===""||at==="home"||at!=="debug"&&!matchMedia("(prefers-reduced-motion: reduce)").matches);
   if(want){ const im=new Image(); im.fetchPriority="high"; im.decoding="async";
     im.onload=()=>{ const s=document.getElementById("still"), gl=document.getElementById("gl"); if(s&&!fin&&!gl?.classList.contains("ready")){ s.style.backgroundImage=`url("${im.src}")`; s.classList.add("on"); } };
-    im.src="/scene/tex/still.jpg"; }
+    im.src="/scene/kashi/still.svg"; }
   // the screen's grain, and its static as the room comes in: a tile of grey noise, made once
   try{ const c=document.createElement("canvas"); c.width=c.height=128; const g=c.getContext("2d"), im=g.createImageData(128,128); let s=20260928;
     for(let i=0;i<im.data.length;i+=4){ s=s*16807%2147483647; im.data[i]=im.data[i+1]=im.data[i+2]=s/2147483647*256|0; im.data[i+3]=255; }

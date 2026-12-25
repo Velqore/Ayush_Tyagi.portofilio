@@ -1,15 +1,27 @@
-// CHANNEL · AVATAR v6 — Authentic Interactive Ayush Tyagi Avatar
-// Features:
-// 1. Pristine high-resolution portrait of Ayush Tyagi (1024x588) with authentic studio rim light
-// 2. Pure 2.5D head and body parallax tracking cursor with natural breathing motion
-// 3. Natural tilt, depth perspective, and smooth lerping without any artificial eye filters
-// 4. Smooth sleep mode when desk lamp is turned off (head tilts down into sleep posture, calm breathing, floating Zzz)
-// 5. Silent forensic telemetry HUD & typewriter bio (speech synthesis completely removed)
-// 6. Styled CRT forensic/cyber workstation background with dynamic ambient back-glow
+// CHANNEL · AVATAR — Ayush Tyagi intro screen (readability redesign)
+//
+// Design rules for this version:
+// 1. Every word is large, bold and high-contrast. The smallest nominal text
+//    is 28px on a 1024-wide canvas and everything scales from the W/H passed
+//    to mount(), so a 2048x1536 TV canvas simply renders it all at 2x.
+// 2. All text sits on one opaque dark panel on the left. The portrait is
+//    clipped to the right-hand zone and can never slide under the text.
+// 3. No micro-text: the old telemetry HUD, status strip and scanlines over
+//    the words are gone.
+// 4. The intro reveals once (gentle per-line typewriter, ~5s), then holds
+//    the complete text forever — it never loops back to a blank screen.
+//    A click/tap/key skips straight to the full text. Reduced-motion
+//    visitors get the full text immediately and no parallax/breathing.
+// 5. Lamp off = sleep mode: dimmed portrait, big Zzz, two large lines.
 
 "use strict";
 
-// ── Global cursor tracking with capture ───────────────────────────────────────
+// ── Portrait asset ────────────────────────────────────────────────────────────
+// Swap this ONE path if the asset moves (e.g. back to .png).
+import { AYUSH_NOBG_DATA_URI } from "../tex/ayush-nobg.js";
+const PORTRAIT_SRC = AYUSH_NOBG_DATA_URI;
+
+// ── Global cursor tracking (unchanged from the original) ─────────────────────
 if (typeof window !== "undefined" && !window.__cursorTrackerAttached) {
   window.__cursorTrackerAttached = true;
   window.__cursor = { x: 0.5, y: 0.5 };
@@ -26,363 +38,330 @@ if (typeof window !== "undefined" && !window.__cursorTrackerAttached) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+const FONT = 'Arial, Helvetica, "Liberation Sans", sans-serif';
 
-// ── Image asset ───────────────────────────────────────────────────────────────
-let avatarImg = null, imgReady = false;
+// ── Portrait image (loaded once, shared across mounts) ───────────────────────
+let portraitImg = null, portraitReady = false, portraitFailed = false;
 if (typeof Image !== "undefined") {
   const img = new Image();
-  img.src = "/scene/tex/ayush_nobg.png";
-  img.onload = () => { avatarImg = img; imgReady = true; };
+  img.decoding = "async";
+  img.onload = () => { portraitImg = img; portraitReady = true; };
+  img.onerror = () => { portraitFailed = true; };
+  img.src = PORTRAIT_SRC;
 }
 
-// ── Original Image Geometry (1024 × 588) ──────────────────────────────────────
-const IMG_ORIG_W = 1024;
-const IMG_ORIG_H = 588;
+// Crop of the source portrait that frames head + shoulders, as fractions of
+// the natural size, so it survives the asset being re-exported at another
+// resolution. Face centre in the source is at about x=0.50, y=0.42.
+const CROP = { x0: 0.27, y0: 0.03, x1: 0.75, y1: 1.0 };
+const FACE_X = 0.50; // fraction of natural width
 
-// ── Self-Intro Script ─────────────────────────────────────────────────────────
+// ── Intro copy ────────────────────────────────────────────────────────────────
+// size = nominal px on a 1024-wide canvas (scaled by u at draw time).
+// gap  = extra space above the line, same units. Nothing here is below 28.
 const LINES = [
-  { ms:  1000, text: "Hey, I'm Ayush Tyagi.",           style: "title"  },
-  { ms:  3500, text: "@Velqore",                         style: "handle" },
-  { ms:  5500, text: "Forensic Scientist & Developer.",  style: "sub"    },
-  { ms:  8500, text: "───────────────────────────────",  style: "rule"   },
-  { ms:  9500, text: "K.R. Mangalam University",         style: "label"  },
-  { ms: 11000, text: "B.Sc. Forensic Science (Hons)",    style: "value"  },
-  { ms: 13500, text: "───────────────────────────────",  style: "rule"   },
-  { ms: 14500, text: "Internships —",                    style: "label"  },
-  { ms: 16000, text: "SIFS Lab  ·  Beyond Evidence",     style: "value"  },
-  { ms: 18500, text: "Supreme Court of India",           style: "dim"    },
-  { ms: 21000, text: "───────────────────────────────",  style: "rule"   },
-  { ms: 22000, text: "Key Projects —",                   style: "label"  },
-  { ms: 23500, text: "Pratyaksh-AI  ·  Aurex",           style: "accent" },
-  { ms: 25500, text: "CyberRepo  ·  OSINT Research",     style: "accent" },
-  { ms: 28000, text: "───────────────────────────────",  style: "rule"   },
-  { ms: 29500, text: "\"Everything leaves a mark.\"",   style: "quote"  },
-  { ms: 32000, text: "Observation is everything.",       style: "final"  },
+  { text: "Hey, I'm Ayush Tyagi.",                    size: 52, color: "#ffffff", gap: 0  },
+  { text: "@Velqore",                                 size: 36, color: "#5eead4", gap: 10 },
+  { text: "Cyber Forensics & Developer",              size: 34, color: "#dbeafe", gap: 8  },
+  { rule: true,                                         size: 28, color: "#38bdf8", gap: 16 },
+  { text: "B.Sc. (Hons) Cyber Forensics",             size: 32, color: "#ffffff", gap: 16 },
+  { text: "K.R. Mangalam University · Semester 5",    size: 30, color: "#dbeafe", gap: 6  },
+  { text: "Internships:",                             size: 28, color: "#7dd3fc", gap: 22 },
+  { text: "SIFS Lab · Beyond Evidence",               size: 32, color: "#ffffff", gap: 2  },
+  { text: "Projects:",                                size: 28, color: "#7dd3fc", gap: 18 },
+  { text: "Pratyaksh-AI · Aurex · CyberRepo",         size: 32, color: "#ffffff", gap: 2  },
+  { text: "Observation is everything.",               size: 34, color: "#fde68a", gap: 26, italic: true },
 ];
-const LOOP_MS = 40000;
 
-// ── Draw Tech Cyber Background ────────────────────────────────────────────────
-function drawBackground(g, W, H, sleeping, curX, curY, clock) {
-  const bg = g.createLinearGradient(0, 0, W, H);
+// Reveal timing: one line every 520ms, typed over 420ms, then held forever.
+const LINE_START_MS = 350;
+const LINE_STEP_MS = 520;
+const LINE_TYPE_MS = 420;
+const REVEAL_DONE_MS = LINE_START_MS + (LINES.length - 1) * LINE_STEP_MS + LINE_TYPE_MS;
+
+// ── Background ────────────────────────────────────────────────────────────────
+function drawBackground(g, W, H, sleeping, u) {
+  const bg = g.createLinearGradient(0, 0, W * 0.4, H);
   if (sleeping) {
-    bg.addColorStop(0, "#01040a");
-    bg.addColorStop(0.6, "#020712");
-    bg.addColorStop(1, "#010308");
+    bg.addColorStop(0, "#02050d");
+    bg.addColorStop(1, "#010208");
   } else {
-    bg.addColorStop(0, "#020914");
-    bg.addColorStop(0.5, "#041224");
-    bg.addColorStop(1, "#020a16");
+    bg.addColorStop(0, "#06182e");
+    bg.addColorStop(0.55, "#04101f");
+    bg.addColorStop(1, "#020914");
   }
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  // Subtle tech grid lines
+  // Soft glow behind the portrait zone only (never behind the text panel).
   if (!sleeping) {
-    g.save();
-    g.strokeStyle = "rgba(40, 120, 200, 0.05)";
-    g.lineWidth = 1;
-    for (let x = 0; x < W; x += 32) {
-      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
-    }
-    for (let y = 0; y < H; y += 32) {
-      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
-    }
-    g.restore();
-
-    // Dynamic ambient back-glow behind Ayush that gently follows cursor
-    const glowX = W * 0.70 + (curX - 0.5) * 40;
-    const glowY = H * 0.45 + (curY - 0.5) * 30;
-    const glow = g.createRadialGradient(glowX, glowY, 30, glowX, glowY, W * 0.45);
-    glow.addColorStop(0, "rgba(80, 160, 240, 0.16)");
-    glow.addColorStop(0.4, "rgba(40, 90, 180, 0.07)");
-    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    const glow = g.createRadialGradient(W * 0.83, H * 0.42, 10 * u, W * 0.83, H * 0.42, W * 0.34);
+    glow.addColorStop(0, "rgba(56, 150, 240, 0.20)");
+    glow.addColorStop(1, "rgba(56, 150, 240, 0)");
     g.fillStyle = glow;
-    g.fillRect(0, 0, W, H);
-  }
-
-  // CRT scanlines
-  for (let y = 0; y < H; y += 3) {
-    g.fillStyle = "rgba(0, 0, 0, 0.08)";
-    g.fillRect(0, y, W, 1);
-  }
-
-  // Corner brackets
-  if (!sleeping) {
-    g.save();
-    g.strokeStyle = "rgba(60, 190, 255, 0.3)";
-    g.lineWidth = 1.5;
-    const L = 22;
-    const corners = [[20, 20], [W - 20, 20], [20, H - 20], [W - 20, H - 20]];
-    const dirs = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
-    for (let i = 0; i < 4; i++) {
-      const [cx, cy] = corners[i], [dx, dy] = dirs[i];
-      g.beginPath();
-      g.moveTo(cx, cy + dy * L);
-      g.lineTo(cx, cy);
-      g.lineTo(cx + dx * L, cy);
-      g.stroke();
-    }
-    g.restore();
+    g.fillRect(W * 0.6, 0, W * 0.4, H);
   }
 }
 
-// ── Draw Ayush with 2.5D Head & Body Tracking (Pure, Authentic Photo) ──────────
-function drawAyushAvatar(g, W, H, curX, curY, sleeping, clock) {
-  if (!imgReady || !avatarImg) return;
+// ── Portrait, clipped to the right-hand zone ─────────────────────────────────
+function drawPortrait(g, W, H, zoneX, curX, curY, sleeping, clock, reduced, u) {
+  g.save();
+  // Hard clip: the portrait (including its parallax) stays right of the panel.
+  g.beginPath();
+  g.rect(zoneX, 0, W - zoneX, H);
+  g.clip();
 
-  // Fit height to 96% of H, scale width proportionally
-  const destH = H * 0.96;
-  const scale = destH / IMG_ORIG_H;
-  const destW = IMG_ORIG_W * scale;
+  if (!portraitReady || !portraitImg) {
+    // Asset still loading / missing: a large monogram, no tiny placeholder text.
+    if (portraitFailed) {
+      const cx = zoneX + (W - zoneX) / 2, cy = H * 0.44, r = 92 * u;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fillStyle = "rgba(14, 42, 74, 0.9)";
+      g.fill();
+      g.lineWidth = 4 * u;
+      g.strokeStyle = "rgba(94, 234, 212, 0.65)";
+      g.stroke();
+      g.font = `700 ${76 * u}px ${FONT}`;
+      g.fillStyle = "#e0f2fe";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("AT", cx, cy + 4 * u);
+    }
+    g.restore();
+    return;
+  }
 
-  // Center Ayush's face (~x:510 in original) on the right side of the screen (~68% of W)
-  const targetFaceX = W * 0.68;
-  const destX = targetFaceX - (510 * scale);
+  const nw = portraitImg.naturalWidth || 1024;
+  const nh = portraitImg.naturalHeight || 588;
+  const sx = CROP.x0 * nw, sy = CROP.y0 * nh;
+  const sw = (CROP.x1 - CROP.x0) * nw, sh = (CROP.y1 - CROP.y0) * nh;
+
+  // Fill most of the height; the crop is wider than the zone, so the sides
+  // are trimmed by the clip and the face stays centred in the zone.
+  const destH = H * (sleeping ? 0.84 : 0.88);
+  const destW = destH * (sw / sh);
+  const faceDestX = zoneX + (W - zoneX) / 2;
+  const destX = faceDestX - ((FACE_X * nw - sx) / sw) * destW;
   const destY = H - destH;
 
-  g.save();
+  // Subtle, slow parallax + breathing. Fully off for reduced motion.
+  let shiftX = 0, shiftY = 0, tilt = 0;
+  if (!reduced) {
+    const amp = sleeping ? 0.35 : 1;
+    shiftX = (curX - 0.5) * 20 * u * amp;
+    shiftY = (curY - 0.5) * 13 * u * amp
+      + Math.sin(clock / (sleeping ? 3200 : 1900)) * 2.2 * u;
+    tilt = (curX - 0.5) * 0.022 * amp;
+  }
+  if (sleeping) { shiftY += 14 * u; tilt += 0.035; } // head dips in sleep
 
-  // 2.5D Parallax & Head/Body Shift
-  const pivotX = destX + (510 * scale);
-  const pivotY = destY + (480 * scale);
-
-  // Smooth cursor-driven motion
-  const headShiftX = (curX - 0.5) * (sleeping ? 4 : 24);
-  const headShiftY = (curY - 0.5) * (sleeping ? 3 : 16) + (sleeping ? 18 : 0);
-  const tiltAngle  = (curX - 0.5) * (sleeping ? 0.015 : 0.045) + (sleeping ? 0.03 : 0);
-  const breath     = Math.sin(clock / (sleeping ? 2800 : 1400)) * (sleeping ? 1.5 : 2.8);
-
-  g.translate(pivotX + headShiftX, pivotY + headShiftY + breath);
-  g.rotate(tiltAngle);
+  const pivotX = faceDestX, pivotY = destY + destH * 0.78;
+  g.translate(pivotX + shiftX, pivotY + shiftY);
+  g.rotate(tilt);
   g.translate(-pivotX, -pivotY);
 
-  if (sleeping) g.globalAlpha = 0.52;
+  if (sleeping) g.globalAlpha = 0.55;
+  g.drawImage(portraitImg, sx, sy, sw, sh, destX, destY, destW, destH);
+  g.globalAlpha = 1;
 
-  // Soft ambient lighting behind silhouette
-  if (!sleeping) {
-    g.shadowColor = "rgba(70, 160, 240, 0.22)";
-    g.shadowBlur = 35;
-  }
-
-  // Draw authentic photo cleanly without any artificial eye overlay
-  g.drawImage(avatarImg, 0, 0, IMG_ORIG_W, IMG_ORIG_H, destX, destY, destW, destH);
-  g.shadowBlur = 0;
-
-  // Smooth fade at the bottom so t-shirt blends seamlessly into CRT bezel
-  const fade = g.createLinearGradient(0, H - destH * 0.14, 0, H);
-  fade.addColorStop(0, "rgba(0, 0, 0, 0)");
-  fade.addColorStop(1, sleeping ? "rgba(1, 4, 10, 0.98)" : "rgba(2, 9, 20, 0.98)");
+  // Fade the torso into the bottom edge of the tube.
+  const fade = g.createLinearGradient(0, H - destH * 0.16, 0, H);
+  fade.addColorStop(0, "rgba(2, 9, 20, 0)");
+  fade.addColorStop(1, sleeping ? "rgba(1, 2, 8, 0.97)" : "rgba(2, 9, 20, 0.97)");
   g.fillStyle = fade;
-  g.fillRect(destX - 25, H - destH * 0.14, destW + 50, destH * 0.15);
+  g.fillRect(zoneX, H - destH * 0.16, W - zoneX, destH * 0.16);
 
   g.restore();
 }
 
-// ── Forensic Telemetry HUD ────────────────────────────────────────────────────
-function drawTelemetryHUD(g, W, H, clock, sleeping) {
-  g.save();
-  const startX = 32, startY = 48;
-
-  // Header
-  g.font = "bold 13px monospace";
-  g.fillStyle = sleeping ? "rgba(90, 130, 170, 0.6)" : "rgba(70, 210, 255, 0.85)";
-  g.textAlign = "left";
-  g.fillText(sleeping ? "[STATUS: DORMANT // SLEEP CYCLE]" : "[STATUS: ONLINE // FORENSIC MONITOR]", startX, startY);
-
-  // Pulse wave box
-  const waveW = 240, waveH = 34;
-  const waveY = startY + 12;
-  g.fillStyle = "rgba(4, 15, 30, 0.55)";
-  g.fillRect(startX, waveY, waveW, waveH);
-  g.strokeStyle = "rgba(60, 160, 240, 0.25)";
-  g.lineWidth = 1;
-  g.strokeRect(startX, waveY, waveW, waveH);
-
-  // Oscilloscope telemetry pulse
+// ── Text panel ────────────────────────────────────────────────────────────────
+function roundRectPath(g, x, y, w, h, r) {
   g.beginPath();
-  g.lineWidth = 1.5;
-  g.strokeStyle = sleeping ? "rgba(60, 120, 190, 0.45)" : "rgba(60, 210, 255, 0.75)";
-
-  const numPoints = 40;
-  for (let i = 0; i < numPoints; i++) {
-    const px = startX + (i / (numPoints - 1)) * waveW;
-    let py = waveY + waveH * 0.5;
-    if (sleeping) {
-      py += Math.sin((clock / 900) + i * 0.2) * 2.5;
-    } else {
-      py += Math.sin((clock / 380) + i * 0.35) * 5.0;
-    }
-    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-  }
-  g.stroke();
-
-  // Status badge
-  g.font = "10px monospace";
-  g.fillStyle = "rgba(120, 185, 225, 0.7)";
-  g.fillText(sleeping ? "SYS: IDLE · LIGHT OFF" : "SYS: REAL-TIME TRACKING", startX + 6, waveY + waveH - 6);
-
-  g.restore();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
 }
 
-// ── Typewriter Bio Script ─────────────────────────────────────────────────────
-function drawTypewriter(g, W, H, clock, sleeping) {
-  if (sleeping) return;
+// Set a bold font at `size` (already scaled), shrinking only if the line
+// would overflow maxW with an unusually wide fallback font. Returns the
+// size actually used.
+function fitFont(g, text, size, maxW, italic) {
+  const set = s => { g.font = `${italic ? "italic " : ""}700 ${s}px ${FONT}`; };
+  set(size);
+  const w = g.measureText(text).width;
+  if (w > maxW && w > 0) {
+    size = Math.max(size * (maxW / w), 1);
+    set(size);
+  }
+  return size;
+}
 
-  const loopT = clock % LOOP_MS;
-  let y = 145;
+function drawPanel(g, W, H, u) {
+  const x = 26 * u, y = 30 * u;
+  const w = W * 0.648 - x;
+  const h = H - 60 * u;
+  roundRectPath(g, x, y, w, h, 22 * u);
+  g.fillStyle = "rgba(3, 11, 22, 0.94)"; // opaque: text contrast never depends on what's behind
+  g.fill();
+  g.lineWidth = 2.5 * u;
+  g.strokeStyle = "rgba(56, 189, 248, 0.45)";
+  g.stroke();
+  return { x, y, w, h };
+}
+
+function drawIntroText(g, panel, u, clock, reduced, revealAll) {
+  const padX = 38 * u;
+  const textX = panel.x + padX;
+  const maxW = panel.w - padX * 2;
+
+  // Total block height, so the text is vertically centred in the panel
+  // whatever W/H the host hands us.
+  let blockH = 0;
+  for (const line of LINES) blockH += (line.gap + line.size * 1.3) * u;
+  let y = panel.y + Math.max(30 * u, (panel.h - blockH) / 2);
 
   g.save();
   g.textAlign = "left";
+  g.textBaseline = "alphabetic";
 
-  for (const line of LINES) {
-    if (loopT < line.ms) break;
+  LINES.forEach((line, i) => {
+    y += line.gap * u;
+    const size = line.size * u;
+    const baseline = y + size; // top of line box -> baseline
 
-    const typeDur = 650;
-    const progress = Math.min(1, (loopT - line.ms) / typeDur);
-    const shown = line.text.slice(0, Math.ceil(line.text.length * progress));
-    const cur   = progress < 1 ? "▌" : "";
-
-    let font, color, dy;
-    switch (line.style) {
-      case "title":  font = "bold 22px monospace";   color = "#e6f4ff";              dy = 34; break;
-      case "handle": font = "bold 17px monospace";   color = "rgba(70, 220, 190, 1)"; dy = 26; break;
-      case "sub":    font = "400 13px monospace";    color = "rgba(180, 215, 245, 0.9)"; dy = 24; break;
-      case "rule":   font = "400 11px monospace";    color = "rgba(60, 130, 200, 0.3)";  dy = 18; break;
-      case "label":  font = "bold 12px monospace";   color = "rgba(90, 185, 255, 0.75)"; dy = 22; break;
-      case "value":  font = "400 13px monospace";    color = "rgba(215, 230, 245, 0.9)"; dy = 24; break;
-      case "dim":    font = "400 12px monospace";    color = "rgba(130, 155, 180, 0.65)"; dy = 20; break;
-      case "accent": font = "bold 13px monospace";   color = "rgba(80, 220, 190, 0.9)";  dy = 24; break;
-      case "quote":  font = "italic 14px Georgia, serif"; color = "rgba(230, 210, 160, 0.9)"; dy = 28; break;
-      case "final":  font = "bold 15px monospace";   color = "#ffffff";              dy = 28;
-        g.shadowColor = "rgba(255, 255, 255, 0.5)"; g.shadowBlur = 10;
-        break;
-      default:       font = "400 13px monospace";    color = "#ccc"; dy = 22;
+    // Reveal state for this line.
+    let shown = line.text || "";
+    let alpha = 1;
+    if (!reduced && !revealAll && clock < REVEAL_DONE_MS) {
+      const start = LINE_START_MS + i * LINE_STEP_MS;
+      if (clock < start) {
+        shown = "";
+        alpha = 0;
+      } else if (clock < start + LINE_TYPE_MS && line.text) {
+        const p = (clock - start) / LINE_TYPE_MS;
+        shown = line.text.slice(0, Math.max(1, Math.ceil(line.text.length * p)));
+      }
     }
 
-    g.font = font;
-    g.fillStyle = color;
-    if (line.style === "final") { g.shadowColor = "rgba(255, 255, 255, 0.5)"; g.shadowBlur = 10; }
-    else { g.shadowBlur = 0; }
-
-    g.fillText(shown + cur, 32, y);
-    y += dy;
-  }
+    if (alpha > 0) {
+      g.globalAlpha = alpha;
+      if (line.rule) {
+        g.fillStyle = line.color;
+        g.fillRect(textX, y + size * 0.42, maxW * 0.42, Math.max(3 * u, 3));
+      } else if (shown) {
+        fitFont(g, line.text, size, maxW, line.italic); // fit on the FULL line, so typewriter never reflows
+        g.fillStyle = line.color;
+        g.fillText(shown, textX, baseline);
+      }
+    }
+    y += line.size * 1.3 * u;
+  });
 
   g.restore();
 }
 
-// ── Floating Sleep Z's ────────────────────────────────────────────────────────
-function drawSleepZs(g, W, H, clock) {
-  const zt = (clock / 2200) % 1;
+// ── Sleep mode ────────────────────────────────────────────────────────────────
+function drawSleep(g, W, H, panel, u, clock, reduced) {
+  const padX = 38 * u;
+  const textX = panel.x + padX;
+  const maxW = panel.w - padX * 2;
+
+  g.save();
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+
+  let y = panel.y + panel.h * 0.34;
+  fitFont(g, "Ayush is sleeping.", 44 * u, maxW, false);
+  g.fillStyle = "#e0f2fe";
+  g.fillText("Ayush is sleeping.", textX, y);
+
+  y += 58 * u;
+  fitFont(g, "Turn on the table lamp", 32 * u, maxW, false);
+  g.fillStyle = "#bae6fd";
+  g.fillText("Turn on the table lamp", textX, y);
+  y += 44 * u;
+  g.fillText("to wake him up.", textX, y);
+  g.restore();
+
+  // Big floating Zzz over the portrait zone.
+  const zoneCx = W * 0.83;
   const zs = [
-    { x: W * 0.65, y: H * 0.28, s: 18, phase: 0.0 },
-    { x: W * 0.72, y: H * 0.19, s: 26, phase: 0.33 },
-    { x: W * 0.79, y: H * 0.10, s: 34, phase: 0.66 },
+    { dx: -58, dy: 0.30, size: 40, phase: 0 },
+    { dx: 6,   dy: 0.21, size: 54, phase: 0.33 },
+    { dx: 76,  dy: 0.11, size: 70, phase: 0.66 },
   ];
   g.save();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
   for (const z of zs) {
-    const t = ((zt - z.phase) + 1) % 1;
-    const alpha = t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1;
-    g.globalAlpha = alpha * 0.92;
-    g.font = `900 ${z.s}px sans-serif`;
-    g.fillStyle = "rgba(90, 180, 255, 0.95)";
-    g.shadowColor = "rgba(50, 140, 255, 0.8)";
-    g.shadowBlur = 12;
-    g.textAlign = "center";
-    g.fillText("Z", z.x, z.y - t * 36);
-  }
-
-  // Sleep message in the center-left
-  g.globalAlpha = 0.75;
-  g.font = "italic 16px monospace";
-  g.fillStyle = "rgba(100, 160, 220, 0.7)";
-  g.textAlign = "left";
-  g.fillText("— Table light is OFF —", 32, H * 0.48);
-  g.font = "13px monospace";
-  g.fillStyle = "rgba(80, 130, 180, 0.55)";
-  g.fillText("Ayush is sleeping. Turn on the table lamp to wake him up.", 32, H * 0.48 + 26);
-
-  g.restore();
-}
-
-// ── Bottom Status Bar ─────────────────────────────────────────────────────────
-function drawStatusBar(g, W, H, sleeping) {
-  // Vignette
-  const vig = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.8);
-  vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vig.addColorStop(1, "rgba(0, 0, 0, 0.5)");
-  g.fillStyle = vig;
-  g.fillRect(0, 0, W, H);
-
-  // Status strip
-  g.save();
-  const bh = 34;
-  g.fillStyle = "rgba(2, 9, 22, 0.85)";
-  g.fillRect(0, H - bh, W, bh);
-  g.strokeStyle = "rgba(60, 160, 255, 0.2)";
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(0, H - bh);
-  g.lineTo(W, H - bh);
-  g.stroke();
-
-  g.font = "11px monospace";
-  g.textAlign = "left";
-  g.fillStyle = sleeping ? "rgba(80, 130, 180, 0.6)" : "rgba(90, 200, 255, 0.8)";
-  g.fillText(sleeping ? "AYUSH TYAGI · @VELQORE · SLEEPING (DESK LAMP OFF)" : "AYUSH TYAGI  ·  @VELQORE  ·  FORENSIC SCIENTIST  ·  DEVELOPER", 20, H - 12);
-
-  if (!sleeping) {
-    g.textAlign = "right";
-    g.fillStyle = "rgba(80, 220, 160, 0.8)";
-    g.fillText("● LIVE · 2.5D PARALLAX TRACKING", W - 20, H - 12);
+    let alpha = 0.95, rise = 0;
+    if (!reduced) {
+      const t = (((clock / 2600) - z.phase) % 1 + 1) % 1;
+      alpha = (t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1) * 0.95;
+      rise = t * 30 * u;
+    }
+    g.globalAlpha = alpha;
+    g.font = `700 ${z.size * u}px ${FONT}`;
+    g.fillStyle = "#7dd3fc";
+    g.fillText("Z", zoneCx + z.dx * u, H * z.dy - rise);
   }
   g.restore();
 }
 
-// ── Channel Export ────────────────────────────────────────────────────────────
+// ── Channel export (same shape as the original) ───────────────────────────────
 export default {
   id: "avatar",
   title: "Ayush Tyagi",
   fill: false,
 
-  mount({ ctx: g, width: W, height: H }) {
-    let dead = false, clock = 0;
-    let curXs = 0.5, curYs = 0.5;
+  mount(opts = {}) {
+    const g = opts.ctx;
+    const W = opts.width || 1024;
+    const H = opts.height || 768;
+    // One scale unit: 1 at 1024x768, 2 at 2048x1536. The min() keeps the
+    // block inside the tube if a host ever passes a shorter aspect ratio.
+    const u = Math.min(W / 1024, H / 768);
+
+    const mq = typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+
+    let dead = false;
+    let paused = false;
+    let clock = 0;          // ms since mount (paused time excluded)
+    let revealAll = false;  // click/tap/key skips the typewriter
+    let curX = 0.5, curY = 0.5;
 
     function frame(_t, dt = 16) {
-      if (dead) return;
-      clock += Math.min(dt, 80);
+      if (dead || !g) return;
+      const dtMs = dt < 1 ? dt * 1000 : dt; // host passes seconds
+      const step = paused ? 0 : Math.min(Math.max(dtMs, 0), 80);
+      clock += step;
 
-      // Check desk lamp state for sleep mode
-      const isLampOn = window.__scene?.DESK?.on ?? true;
-      const sleeping = !isLampOn;
+      const reduced = opts.reducedMotion ?? (mq ? mq.matches : false);
+      // Sleep mode follows the desk lamp, exactly as the original did.
+      const desk = typeof window !== "undefined" ? window.__scene?.DESK : null;
+      const sleeping = desk ? !desk.on : false;
 
-      // Smooth cursor lerp
-      const raw = window.__cursor || { x: 0.5, y: 0.5 };
-      const speed = sleeping ? 0.02 : 0.12;
-      curXs += (clamp(raw.x) - curXs) * speed;
-      curYs += (clamp(raw.y) - curYs) * speed;
+      // Slow, frame-rate-independent cursor easing.
+      const raw = (typeof window !== "undefined" && window.__cursor) || { x: 0.5, y: 0.5 };
+      const k = reduced ? 1 : 1 - Math.exp(-step / 450);
+      curX += (clamp(raw.x) - curX) * k;
+      curY += (clamp(raw.y) - curY) * k;
 
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
 
-      // 1. Cyber / Forensic CRT Background
-      drawBackground(g, W, H, sleeping, curXs, curYs, clock);
-
-      // 2. Pure Authentic Ayush Avatar with 2.5D Head & Body Tracking
-      drawAyushAvatar(g, W, H, curXs, curYs, sleeping, clock);
-
-      // 3. Forensic Telemetry HUD
-      drawTelemetryHUD(g, W, H, clock, sleeping);
-
-      // 4. Typewriter Bio Intro
-      drawTypewriter(g, W, H, clock, sleeping);
-
-      // 5. Floating Z's when sleeping
-      if (sleeping) drawSleepZs(g, W, H, clock);
-
-      // 6. CRT Status Chrome
-      drawStatusBar(g, W, H, sleeping);
+      drawBackground(g, W, H, sleeping, u);
+      // Portrait zone starts clear of the panel's right edge (0.648W).
+      drawPortrait(g, W, H, W * 0.662, curX, curY, sleeping, clock, reduced, u);
+      const panel = drawPanel(g, W, H, u);
+      if (sleeping) drawSleep(g, W, H, panel, u, clock, reduced);
+      else drawIntroText(g, panel, u, clock, reduced, revealAll);
 
       g.restore();
     }
@@ -390,9 +369,17 @@ export default {
     return {
       frame,
       stop() { dead = true; },
-      input() {},
+      input(ev) {
+        if (!ev || !ev.type) return false;
+        if (ev.type === "stop") { paused = true; return false; }
+        if (ev.type === "play") { paused = false; return false; }
+        if (ev.type === "click" || ev.type === "pointerdown" || ev.type === "keydown") {
+          if (!revealAll && clock < REVEAL_DONE_MS) { revealAll = true; return true; }
+        }
+        return false;
+      },
       get music() { return false; },
-      clock: 0
+      get clock() { return clock / 1000; },
     };
   },
 };

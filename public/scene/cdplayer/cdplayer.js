@@ -1,162 +1,258 @@
-// The CD player on the desk (Felix, 26 Sep 03:03Z): the room's music, and a close-up of it. A click on the player brings the
-// camera down to it. There its four buttons work (◀◀ ▶‖ ■ ▶▶), its LCD shows the song and where it is, and a thumbwheel in
-// the lid, right of the LCD, turns the music up or down: drag it, roll the mouse wheel over the player, or ↑ ↓. Esc goes back.
+// The radio on the desk: the room's music, and a close-up of it. A click on the radio (or M) brings the camera down to
+// it. There its four buttons work (◀◀ previous station, ▶‖ play/pause, ■ stop, ▶▶ next station; keys 1-4 are station
+// presets), its warm backlit dial shows the frequency and station, and a thumbwheel in the lid, right of the dial, turns
+// the volume up or down: drag it, roll the mouse wheel over the radio, or ↑ ↓. Esc goes back.
 //
-// createMusic(o): the music itself, from the page's first lines on (it doesn't need the scene):
-//   o.tracks    [{id, title, loop:[start, end]}], in the disc's order; the first one plays first
-//   o.url(id)   where a track's MP3 is
+// This replaces the CD player module at the same path, with the same exports and call signatures, so desktop.js only
+// needs its labels/hints reworded (see INTEGRATION.md). The old discman's shell, buttons, wheel, camera shot and orbit
+// limits are kept exactly; a telescopic antenna, a speaker grille and printed button labels dress it as a retro radio,
+// and the LCD canvas becomes a warm amber tuning dial with an eased needle.
+//
+// createMusic(o): the radio itself, from the page's first lines on (it doesn't need the scene):
 //   o.audio()   {ctx, bus} once the page has its sound graph (bus: the music's own gain node), else null
 //   o.level     the bus's gain at the wheel's middle step (the page's level for its music)
-// Each song loops on its own seamless loop points (REPEAT 1): a disc of songs, one of them playing all evening. yieldTo(true)
-// holds the music while something else has music playing (the TV's film), and yieldTo(false, fade) brings it back where it was.
-// A song is decoded a few seconds at a time (Felix, 28 Sep 15:31Z: the room crashing weak Firefox on small phones): decoded
-// whole, a song is 35 to 55 MB of samples, and two were kept; a piece is some 3 MB, and at most KEEP are. See pieces below.
+//   o.reduce    prefers-reduced-motion: shorter, quieter tuning static (optional)
+//   o.stations  optional station list override; o.tracks / o.url from the CD era are accepted and ignored —
+//               no audio files are fetched or hosted, every station is synthesized live with WebAudio.
+// Nothing sounds until the page's existing flow starts it (sound on / first interaction: start(), play(), a button).
+// Tuning crossfades slowly between stations under a soft, brief burst of static; yieldTo(true) holds the radio while
+// something else has music playing (the TV's film), and yieldTo(false, fade) brings it back. dispose() stops and
+// disconnects everything the module created.
 //
-// createCDPlayer(THREE, c): the player in the room, or null if the scene has none:
+// Stations (all original procedural synthesis, gentle levels, no copyrighted recordings):
+//   88.1 Ganga Aarti       river water, distant temple bells, tanpura-like drone
+//   92.7 Retro Hindi       harmonium-ish chords + tabla-like rhythm, an original instrumental bed in a retro style
+//                          (real classics are not hosted; an external playlist is linked from Credits, see below)
+//   98.3 Hindi Lo-Fi       mellow Rhodes-ish chords, soft beat, vinyl warmth, sparse pentatonic line
+//  104.6 Focus Ambient     slow breathing pad drone and soft air
+//
+// createCDPlayer(THREE, c): the radio in the room, or null if the scene has none:
 //   c.root, c.interact (the page's pick map), c.view() (the camera as drawn), c.canvas, c.music (createMusic's),
 //   c.reduce, c.audio() ({ctx, out} for its own clicks while the room has sound, else null), c.soundOn(), c.live(text),
-//   c.claim(how) (the player used: how is "play" ▶‖ that plays, "skip" ◀◀ ▶▶, "turn" the wheel or "look" the LCD; the page
-//   may give the CD the music, from the TV's), c.give() (■: the CD gives it back, if it took it)
+//   c.claim(how) (the radio used: how is "play" ▶‖ that plays, "skip" ◀◀ ▶▶ or a preset, "turn" the wheel or "look"
+//   the dial; the page may give the radio the music, from the TV's), c.give() (■: the radio gives it back, if it took it)
 // The controller: near / setNear(v) (the close-up), shot() (the close-up's {tgt, pos}), limits(controls), act(hit, heard),
-// grab(hit, e) / drag(e) / release(e) for the wheel, scroll(hit, deltaY), key(k), tip(hit), frame(dt, t) once a frame, busy.
-export function createMusic(o){
-  const T=o.tracks, N=T.length, STEPS=10, MID=7, SEEK_MS=420;
-  let cur=0, mode="play", bed=null, hold=null, tok=0, step=MID, started=false, loading=false, bus=null, seekT=-1e9, volT=-1e9, yielded=false;
-  // Pieces. A piece is a run of the MP3's own frames, decoded on its own: PIECE seconds of the song, from P frames before
-  // them (the decoder's run-in: its bit reservoir and filters fill there) to X frames after (where the next piece crosses in).
-  // The pieces play back to back, each crossing into the next over XF, and a song's loop joins its end to its start the same
-  // way (the three beds have the same half second on both sides of their loop points, and the chant's loop joins in
-  // silence). Pieces start on frames where the MP3's samples and the context's line up (every G frames), so where two pieces
-  // overlap they hold the same samples. At each join the new piece is checked against the old one, and moved if the browser
-  // put its sound elsewhere. An MP3 this can't walk, or a piece a browser won't decode, is decoded whole, as before.
-  const PIECE=6, KEEP=3, XF=.02, AHEAD=2.5, GUARD=256, songs={}, pieces=new Map();
-  const BR=[[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160],[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]];   // kbit/s, MPEG-2 and 2.5, and MPEG-1
+// grab(hit, e) / drag(e) / release(e) for the wheel, scroll(hit, deltaY), key(k), tip(hit), frame(dt, t) once a frame,
+// busy, title(), press(i), turn(d), preset(i), dispose().
+
+export const RADIO_STATIONS=[
+  {id:"ganga-aarti",kind:"ganga",freq:88.1,title:"Ganga Aarti",short:"GANGA AARTI",tag:"RIVER AMBIENCE",loop:[0,86400]},
+  {id:"retro-hindi",kind:"retro",freq:92.7,title:"Retro Hindi Classics",short:"RETRO HINDI",tag:"ORIGINAL BED",loop:[0,86400],
+    external:{label:"Retro Hindi classics playlist (external, on YouTube)",url:"https://www.youtube.com/watch?v=3e9VINcT0l0"}},
+  {id:"hindi-lofi",kind:"lofi",freq:98.3,title:"Hindi Lo-Fi",short:"HINDI LO-FI",tag:"INSTRUMENTAL",loop:[0,86400]},
+  {id:"focus-ambient",kind:"focus",freq:104.6,title:"Focus Ambient",short:"FOCUS",tag:"AMBIENT PAD",loop:[0,86400]},
+];
+
+export function createMusic(o={}){
+  const T=(o.stations&&o.stations.length?o.stations:RADIO_STATIONS).map(s=>({loop:[0,86400],...s}));
+  const N=T.length, STEPS=10, MID=7;
+  let cur=0, mode="play", voice=null, step=MID, started=false, bus=null, seekT=-1e9, volT=-1e9, yielded=false;
+  let offset=0, voiceStart=0, disposed=false, noiseCache=null;   // offset: seconds this station has sounded, across pauses
+  const fading=new Set();
   // the wheel's taper: its middle step is the page's level, the top one about 5 dB over it, the bottom one silence
   const factor=k=>k<=0?0:Math.pow(k/MID,1.7);
   function graph(){ const a=o.audio&&o.audio(); if(!a||!a.ctx||!a.bus) return null;
-    if(a.bus!==bus){ bus=a.bus; bus.gain.value=o.level*factor(step); } return a; }
-  // each song's MP3, fetched once and kept as it came (1 to 3 MB), with where its frames are
-  function song(i){ const id=T[i].id;
-    return songs[id]||(songs[id]=fetch(o.url(id)).then(r=>{ if(!r.ok) throw new Error(r.status+" "+r.url); return r.arrayBuffer(); }).then(b=>{
-      const u8=new Uint8Array(b), S=frames(u8)||{u8,whole:true}; S.id=id; S.lag=S.lag0=0;
-      if(!S.whole&&S.n*S.spf/S.sr<T[i].loop[1]) S.whole=true;   // (its frames must reach the loop's end)
-      return S; }).catch(e=>{ delete songs[id]; throw e; })); }
-  // the MP3's audio frames (MPEG layer III): where each starts, and where the last one ends, after an ID3v2 tag and the
-  // encoder's Xing/Info frame; null if it isn't one this can walk
-  function frames(u8){
-    let x=u8[0]===73&&u8[1]===68&&u8[2]===51?10+((u8[6]&127)<<21|(u8[7]&127)<<14|(u8[8]&127)<<7|u8[9]&127)+(u8[5]&16?10:0):0, sr=0, spf=0;
-    const offs=[], size=x=>{ const b1=u8[x+1], b2=u8[x+2], v=b1>>3&3, bi=b2>>4, si=b2>>2&3;
-      if(u8[x]!==255||(b1&224)!==224||v===1||(b1&6)!==2||!bi||bi===15||si===3) return 0;
-      const r=[11025,12000,8000][si]<<(v===3?2:v===2?1:0); return sr&&r!==sr?0:((v===3?144000:72000)*BR[v===3?1:0][bi]/r|0)+(b2>>1&1); };
-    while(x+4<=u8.length){ const n=size(x);
-      if(!n||x+n>u8.length){ if(sr) break; x++; continue; }
-      if(!sr){ if(x+n+4<=u8.length&&!size(x+n)){ x++; continue; }   // (the first header must be followed by another)
-        const v=u8[x+1]>>3&3, mono=u8[x+3]>>6===3, t=x+4+(v===3?(mono?17:32):(mono?9:17));
-        sr=[11025,12000,8000][u8[x+2]>>2&3]<<(v===3?2:v===2?1:0); spf=v===3?1152:576;
-        const tag=String.fromCharCode(u8[t],u8[t+1],u8[t+2],u8[t+3]); if(tag==="Xing"||tag==="Info"){ x+=n; continue; } }
-      offs.push(x); x+=n; }
-    if(offs.length<64) return null; offs.push(x); return {u8,sr,spf,offs,n:offs.length-1}; }
-  // the pieces' layout for a context's sample rate, in its samples ("global": from the first audio frame's start)
-  function lay(S,rate){ if(S.lay&&S.lay.rate===rate&&S.lay.whole===!!S.whole) return S.lay;
-    const Xs=Math.round(XF*rate); if(S.whole) return S.lay={rate,Xs,whole:true,Fs:Infinity,K:1};
-    const gcd=(a,b)=>b?gcd(b,a%b):a, G0=Number.isInteger(rate)?S.sr/gcd(S.spf*rate,S.sr):0, G=G0>=1&&G0<=64?G0:1, k2s=S.spf*rate/S.sr;
-    const F=G*Math.max(1,Math.round(PIECE*S.sr/S.spf/G));
-    return S.lay={rate,Xs,whole:false,F,P:G*Math.ceil(4/G),X:4,k2s,Fs:Math.round(F*k2s),K:Math.ceil(S.n/F)}; }
-  const index=(L,g)=>L.whole?0:Math.max(0,Math.min(L.K-1,Math.floor(g/L.Fs)));
-  // piece k, decoded (the last KEEP asked for are kept, the newest last). Its buffer's sample m is global sample
-  // g0 + m - shift; cs..ce is where it is clean: after its run-in, and short of the resampler's last samples
-  function piece(S,k,ctx){ const L=lay(S,ctx.sampleRate), key=S.id+(L.whole?" whole ":" "+k+" ")+L.rate; let p=pieces.get(key);
-    if(p){ pieces.delete(key); pieces.set(key,p); return p.ready; }
-    if(L.whole) p={k:0,g0:0,shift:0,cs:0,bytes:S.u8.slice()};
-    else { const a=Math.max(0,k*L.F-L.P), e=Math.min(S.n,(k+1)*L.F+L.X); p={k,g0:Math.round(a*L.k2s),shift:k?S.lag:S.lag0,cs:k*L.Fs,bytes:S.u8.slice(S.offs[a],S.offs[e])}; }
-    p.S=S; p.whole=L.whole; p.last=L.whole||k===L.K-1;
-    p.ready=ctx.decodeAudioData(p.bytes.buffer).then(buf=>{ p.buf=buf; p.bytes=null; p.ce=p.g0+buf.length-p.shift-(L.whole?0:GUARD); return p; })
-      .catch(e=>{ if(pieces.get(key)===p) pieces.delete(key); throw e; });
-    pieces.set(key,p); if(p.whole) for(const [j,q] of pieces) if(q.whole&&q!==p) pieces.delete(j);   // (one whole song at most)
-    while(pieces.size>KEEP) pieces.delete(pieces.keys().next().value); return p.ready; }
-  // one piece's part of the song, from global sample g, starting at context frame T0 and crossing in over xin samples (0:
-  // it starts as the bed does). It runs to its piece's end, or to the loop's end if that comes first, crossing out over xo
-  function seg(b,p,g,T0,xin){
-    const L=b.L, ctx=b.ctx, r=b.rate, wrap=b.H+b.e1<=p.ce||p.last;   // (the last piece: the loop's join as long as it has samples for)
-    let end, gn, xo; if(wrap){ end=Math.min(b.H+b.e1,p.ce); gn=b.Lo-b.e0; xo=Math.max(0,b.e0+end-b.H); } else { gn=(p.k+1)*L.Fs; end=gn+L.Xs; xo=L.Xs; }
-    const n=end-g, src=ctx.createBufferSource(), sg=ctx.createGain(); src.buffer=p.buf; src.connect(sg).connect(b.bg);
-    // (a crossing in starts from a silent gain: Chrome may start a source on the frame nearest its time, but a value set for
-    // that time only on the frame after it, which left the new piece's first sample at full gain on top of the old one's)
-    if(xin){ sg.gain.value=0; sg.gain.setValueAtTime(0,T0/r); sg.gain.linearRampToValueAtTime(1,(T0+xin)/r); }
-    if(xo){ sg.gain.setValueAtTime(1,(T0+n-xo)/r); sg.gain.linearRampToValueAtTime(0,(T0+n)/r); }
-    src.start(T0/r,(g-p.g0+p.shift)/r,n/r); b.live++; src.onended=()=>{ if(!--b.live&&b.dead) b.bg.disconnect(); };
-    const s={p,g,n,T0,T1:T0+n,gn,xo,wrap,src}; b.segs.push(s); piece(b.S,index(L,gn),ctx).catch(()=>{}); return s; }   // (the next piece, ahead)
-  // the next part, once the scheduled ones end within AHEAD seconds
-  function pump(b){ clearTimeout(b.timer); if(b!==bed||b.busy) return;
-    const s=b.segs[b.segs.length-1], left=s.T1/b.rate-b.ctx.currentTime;
-    if(left>AHEAD){ b.timer=setTimeout(pump,Math.min(1000,(left-AHEAD)*1000+30),b); return; }
-    b.busy=true;
-    piece(b.S,index(b.L,s.gn),b.ctx).then(p=>{ if(b!==bed) return; check(b,s,p);
-      const now=Math.ceil((b.ctx.currentTime+.03)*b.rate); let T0=s.T1-s.xo, xin=s.xo;
-      if(T0<now){ T0=now; xin=b.L.Xs; }   // (late, after a stall: it goes on from there after a gap)
-      seg(b,p,s.gn,T0,xin); while(b.segs.length>2&&b.segs[1].T1<now) b.segs.shift(); })
-      .catch(e=>{ console.warn("music",b.S.id,e); if(b===bed&&!b.S.whole){ b.S.whole=true; const at=pos(); cut(.05); begin(b.i,at,.1); } })
-      .finally(()=>{ b.busy=false; pump(b); }); }
-  // where the new piece should sound as the old one does: the same frames (the next piece), or the same half second at both
-  // ends of the loop (the loop's join). If it doesn't, the browser put its sound elsewhere in it: it moves to where it matches
-  // best, within a frame and a half, and the song's later pieces start from there
-  function check(b,s,p){ const A=s.p; if(A===p||b.L.whole) return;
-    const ga=s.wrap?s.gn+b.H-b.Lo:s.gn, a=A.buf.getChannelData(0), q=p.buf.getChannelData(0), n=1024;
-    const fit=R=>{ const lo=Math.max(A.cs-ga,p.cs-s.gn+R), hi=Math.min(A.ce-ga,p.ce-s.gn-R)-n; return lo<=hi?Math.min(Math.max(0,lo),hi):null; };   // (as near the join as fits)
-    let o=fit(0); if(o==null||ncc(a,ga+o-A.g0+A.shift,q,s.gn+o-p.g0+p.shift,n,1)>.95) return;
-    const R=Math.round(1.5*b.L.k2s); o=fit(R); if(o==null) return;
-    const ia=ga+o-A.g0+A.shift, ib=s.gn+o-p.g0+p.shift; let d=0, best=-2;
-    for(let l=-R;l<=R;l++){ const c=ncc(a,ia,q,ib+l,n,2); if(c>best){ best=c; d=l; } }
-    best=ncc(a,ia,q,ib+d,n,1); for(let l=d-2;l<=d+2;l++) if(l!==d&&l>=-R&&l<=R){ const c=ncc(a,ia,q,ib+l,n,1); if(c>best){ best=c; d=l; } }
-    if(best<.9) return; p.shift+=d; p.ce-=d; if(p.k) b.S.lag=p.shift; else b.S.lag0=p.shift; }
-  // how alike two runs of samples are (1: the same; silence counts as alike)
-  function ncc(x,i,y,j,n,st){ let s=0, e=0, f=0; for(let k=0;k<n;k+=st){ const u=x[i+k], v=y[j+k]; s+=u*v; e+=u*u; f+=v*v; }
-    return e+f<n/st*2e-6?1:s/Math.sqrt(e*f+1e-30); }
-  // where the song is, in seconds from its start, round its loop
-  function pos(){ const b=bed; if(b){ const [lo,hi]=T[b.i].loop, now=b.ctx.currentTime*b.rate; let s=b.segs[0]; for(const x of b.segs) if(x.T0<=now) s=x;
-      const u=(s.g+Math.min(s.n,Math.max(0,now-s.T0)))/b.rate; return u>=hi?u-(hi-lo):u<lo?u+(hi-lo):u; } return hold?hold.pos:null; }
-  function cut(fade){ const b=bed; if(!b) return; bed=null; b.dead=true; clearTimeout(b.timer); const t=b.ctx.currentTime;
-    b.bg.gain.cancelScheduledValues(t); b.bg.gain.setTargetAtTime(0,t,fade); for(const s of b.segs) try{ s.src.stop(t+fade*8+.02); }catch{} }
-  // start song i at `at` (null: somewhere on its loop), fading in over `fade`; after a skip no sooner than the laser would
-  async function begin(i,at,fade,wait=0){
-    const a=graph(); if(!a||yielded) return; const ctx=a.ctx, my=++tok, t0=performance.now(); loading=true;
-    try{ const S=await song(i), [lo,hi]=T[i].loop; if(at==null) at=lo+Math.random()*(hi-lo); if(at>hi-.05) at=Math.max(0,at-(hi-lo));   // (not in the loop's join)
-      const L=lay(S,ctx.sampleRate), g=Math.round(at*L.rate); let p;
-      try{ p=await piece(S,index(L,g),ctx); }catch(e){ if(S.whole) throw e; console.warn("music",S.id,e); S.whole=true; p=await piece(S,0,ctx); }
-      const rest=wait-(performance.now()-t0); if(rest>0) await new Promise(r=>setTimeout(r,rest));
-      if(my!==tok||mode!=="play"||cur!==i||yielded) return;   // skipped, paused, stopped or held meanwhile
-      const b={i,S,L:lay(S,ctx.sampleRate),ctx,rate:ctx.sampleRate,bg:ctx.createGain(),segs:[],live:0,timer:0,busy:false,dead:false,
-        H:Math.round(hi*ctx.sampleRate),Lo:Math.round(lo*ctx.sampleRate)};
-      b.e0=Math.min(b.L.Xs>>1,b.Lo); b.e1=b.L.Xs-b.e0;   // (the loop's join: e0 samples before its start, e1 after its end)
-      const T0=Math.ceil((ctx.currentTime+.04)*b.rate); b.bg.gain.value=0; b.bg.connect(a.bus); b.bg.gain.setTargetAtTime(1,T0/b.rate,fade);
-      seg(b,p,g,T0,0); bed=b; pump(b);
-    }catch(e){ console.warn("music",T[i].id,e); }
-    finally{ if(my===tok) loading=false; }
+    if(a.bus!==bus){ bus=a.bus; bus.gain.value=(o.level??.42)*factor(step); } return a; }
+  function noiseBuf(ctx){ if(noiseCache&&noiseCache.ctx===ctx) return noiseCache.buf;
+    const buf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate), d=buf.getChannelData(0);
+    let last=0; for(let i=0;i<d.length;i++){ const w=Math.random()*2-1; last=(last+.02*w)/1.02; d[i]=w*.72+last*1.4; }   // softened white noise
+    noiseCache={ctx,buf}; return buf; }
+  const semi=(root,s)=>root*Math.pow(2,s/12);
+
+  // ---- one station sounding: a warm low-passed input feeding its own crossfade gain on the music bus. Every node it
+  // creates is registered, so fading it out and disposing it leaves nothing running.
+  function makeVoice(i,a){
+    const ctx=a.ctx, out=ctx.createGain(); out.gain.value=0; out.connect(a.bus);
+    const warmth=ctx.createBiquadFilter(); warmth.type="lowpass"; warmth.Q.value=.4;
+    warmth.frequency.value={ganga:7000,retro:4200,lofi:5200,focus:6000}[T[i].kind]??6000; warmth.connect(out);
+    const v={i,ctx,out,input:warmth,nodes:new Set(),layers:[],timer:0,dead:false};
+    const reg=n=>{ v.nodes.add(n); return n; };
+    const panNode=pan=>{ if(pan==null||!ctx.createStereoPanner) return null;
+      const p=reg(ctx.createStereoPanner()); p.pan.value=Math.max(-1,Math.min(1,pan)); p.connect(v.input); return p; };
+    // a tone with a slow, click-free envelope; dest may be a node or a list of nodes (dry + delay send)
+    function tone({type="sine",freq,t,dur,gain=.03,attack=.05,release=.3,detune=0,glideTo=null,vibrato=0,pan=null,dest=null}){
+      const osc=reg(ctx.createOscillator()), g=reg(ctx.createGain());
+      osc.type=type; osc.frequency.setValueAtTime(freq,t); osc.detune.value=detune;
+      if(glideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20,glideTo),t+Math.min(dur,.35));
+      if(vibrato){ const lfo=reg(ctx.createOscillator()), lg=reg(ctx.createGain());
+        lfo.frequency.value=5; lg.gain.value=vibrato; lfo.connect(lg).connect(osc.detune); lfo.start(t); lfo.stop(t+dur+.1); }
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+attack);
+      g.gain.setTargetAtTime(0,t+Math.max(attack,dur-release),Math.max(.02,release/3));
+      osc.connect(g);
+      const targets=dest?(Array.isArray(dest)?dest:[dest]):[panNode(pan)||v.input];
+      for(const d of targets) g.connect(d);
+      osc.start(t); osc.stop(t+dur+.15); return osc; }
+    function noiseHit({t,dur,gain=.02,type="bandpass",freq=2000,q=.8,pan=null,attack=.004}){
+      const s=reg(ctx.createBufferSource()), f=reg(ctx.createBiquadFilter()), g=reg(ctx.createGain());
+      s.buffer=noiseBuf(ctx); s.loop=true; f.type=type; f.frequency.value=freq; f.Q.value=q;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+attack);
+      g.gain.setTargetAtTime(0,t+attack,Math.max(.01,dur/3));
+      s.connect(f).connect(g).connect(panNode(pan)||v.input);
+      s.start(t,Math.random()*1.5); s.stop(t+dur+.1); }
+    // a continuous filtered-noise bed (river, vinyl, air) breathing very slowly
+    function loopNoise({gain=.02,type="lowpass",freq=600,q=.5,lfoRate=.07,lfoDepth=0}){
+      const s=reg(ctx.createBufferSource()), f=reg(ctx.createBiquadFilter()), g=reg(ctx.createGain());
+      s.buffer=noiseBuf(ctx); s.loop=true; f.type=type; f.frequency.value=freq; f.Q.value=q; g.gain.value=gain;
+      if(lfoDepth){ const lfo=reg(ctx.createOscillator()), lg=reg(ctx.createGain());
+        lfo.frequency.value=lfoRate; lg.gain.value=lfoDepth; lfo.connect(lg).connect(g.gain); lfo.start(); }
+      s.connect(f).connect(g).connect(v.input); s.start(Math.random()*1.5); return g; }
+    function drone(freq,gain,type="sine",detune=0,pan=null){
+      const osc=reg(ctx.createOscillator()), g=reg(ctx.createGain());
+      osc.type=type; osc.frequency.value=freq; osc.detune.value=detune; g.gain.value=gain;
+      osc.connect(g).connect(panNode(pan)||v.input); osc.start(); return g; }
+    function bell(t,freq,gain,pan){   // distant temple bell: inharmonic partials, long soft decay
+      for(const [m,gm] of [[1,1],[2.76,.45],[5.4,.16],[8.9,.05]])
+        tone({freq:freq*m,t,dur:4.5,gain:gain*gm,attack:.004,release:4.2,pan}); }
+    // a repeating musical layer, scheduled a little ahead of the clock (no drift, no clicks at the joins)
+    const layer=(firstDelay,stepFn,fn)=>v.layers.push({next:ctx.currentTime+firstDelay,stepFn,fn});
+    const H={tone,noiseHit,loopNoise,drone,bell,layer,semi,reg};
+    ({ganga:buildGanga,retro:buildRetro,lofi:buildLofi,focus:buildFocus}[T[i].kind]||buildFocus)(v,H);
+    const tick=()=>{ if(v.dead) return; const until=ctx.currentTime+.8;
+      for(const L of v.layers){ let guard=0;
+        while(L.next<until&&guard++<64){ const at=Math.max(L.next,ctx.currentTime+.01); L.fn(at); L.next+=Math.max(.05,L.stepFn()); } } };
+    tick(); v.timer=setInterval(tick,220);
+    v.dispose=(delayMs=0)=>{ if(v.dead) return; v.dead=true; clearInterval(v.timer);
+      const stopAt=ctx.currentTime+delayMs/1000+.05;
+      setTimeout(()=>{ for(const n of v.nodes){ try{ n.stop&&n.stop(stopAt); }catch{} try{ n.disconnect(); }catch{} }
+        try{ warmth.disconnect(); out.disconnect(); }catch{} fading.delete(v); },Math.max(0,delayMs)); };
+    return v;
   }
-  // the room's sound coming up for the first time: the disc is already turning, so it comes in part-way through, gently
-  function start(){ started=true; if(mode==="play"&&!bed&&!loading) begin(cur,null,1.3); }
-  function play(){ started=true; if(mode==="play"&&(bed||loading)) return; mode="play"; if(yielded) return;   // (held: it comes in when the TV's music ends)
-    const back=!!hold&&hold.i===cur, at=back?hold.pos:T[cur].loop[0]; hold=null; begin(cur,at,back?.12:.05); }
-  function pause(){ started=true; if(mode!=="play") return; mode="pause"; hold={i:cur,pos:pos()??T[cur].loop[0]}; tok++; loading=false; cut(.04); }
-  function stop(){ started=true; mode="stop"; hold=null; tok++; loading=false; cut(.05); }
+
+  // 88.1 — the river at the ghats: water over stone, a tanpura-like drone, bells far off
+  function buildGanga(v,H){
+    H.loopNoise({gain:.15,type:"lowpass",freq:420,lfoRate:.06,lfoDepth:.045});
+    H.loopNoise({gain:.022,type:"bandpass",freq:1150,q:.6,lfoRate:.11,lfoDepth:.01});
+    H.drone(130.81,.026); H.drone(196,.015); H.drone(261.63,.009);   // Sa, Pa, Sa
+    const cycle=[196,261.63,261.63,130.81]; let k=0;
+    H.layer(.4,()=>1.7,t=>{ const f=cycle[k++%cycle.length];
+      H.tone({type:"triangle",freq:f,t,dur:1.9,gain:.045,attack:.012,release:1.7});
+      H.tone({freq:f*2,t,dur:1.4,gain:.012,attack:.01,release:1.2}); });
+    const bells=[523.25,587.33,659.25,783.99];
+    H.layer(3.5,()=>6+Math.random()*7,t=>H.bell(t,bells[Math.floor(Math.random()*bells.length)],.016,Math.random()*1.2-.6));
+  }
+  // 92.7 — an original retro-Hindi-style instrumental bed: harmonium chords, tabla-like rhythm, a simple sung-like line.
+  // No existing song is quoted; the real classics live at the external playlist linked in Credits.
+  function buildRetro(v,H){
+    const ctx=v.ctx, root=146.83, beat=60/92, bar=beat*4;   // Sa = D3
+    const harm=ctx.createBiquadFilter(); harm.type="lowpass"; harm.frequency.value=1150; harm.Q.value=.5;
+    harm.connect(v.input); v.nodes.add(harm);
+    const chords=[[0,4,7,12],[5,9,12],[0,4,7,12],[7,11,14]]; let barI=0;
+    H.layer(.05,()=>bar,t=>{ const ch=chords[barI++%chords.length];
+      for(const s of ch) for(const d of [-4,4])
+        H.tone({type:"sawtooth",freq:H.semi(root,s),t,dur:bar+.15,gain:.011,attack:.4,release:.55,detune:d,dest:harm});
+      H.tone({type:"triangle",freq:H.semi(root/2,ch[0]),t,dur:bar*.92,gain:.05,attack:.03,release:.6}); });
+    const pat=["ge","na","na","tin","na","ge","na","na"]; let stepI=0;
+    H.layer(.05,()=>beat/2,t=>{ const kind=pat[stepI++%pat.length];
+      if(kind==="ge"){ H.tone({freq:152,t,dur:.3,gain:.085,attack:.006,release:.26,glideTo:84});
+        H.noiseHit({t,dur:.09,gain:.014,type:"lowpass",freq:700}); }
+      else if(kind==="tin"){ H.tone({freq:524,t,dur:.34,gain:.032,attack:.004,release:.3,glideTo:392});
+        H.noiseHit({t,dur:.05,gain:.01,freq:3200}); }
+      else { H.tone({freq:343,t,dur:.18,gain:.042,attack:.004,release:.15,glideTo:214});
+        H.noiseHit({t,dur:.04,gain:.011,freq:2600}); } });
+    const line=[12,null,16,19,16,null,14,12,9,null,12,14,12,null,null,null]; let noteI=0;
+    H.layer(beat,()=>beat,t=>{ const s=line[noteI++%line.length]; if(s==null) return;
+      H.tone({type:"triangle",freq:H.semi(root,s),t,dur:beat*1.05,gain:.034,attack:.07,release:.4,vibrato:4,dest:harm});
+      H.tone({type:"sawtooth",freq:H.semi(root,s),t,dur:beat*1.05,gain:.008,attack:.09,release:.4,vibrato:4,dest:harm}); });
+    H.loopNoise({gain:.0035,type:"lowpass",freq:2400});   // faint vinyl warmth
+  }
+  // 98.3 — Hindi lo-fi instrumental: soft chords, a lazy beat, vinyl, a sparse pentatonic line with a little echo
+  function buildLofi(v,H){
+    const ctx=v.ctx, root=110, beat=60/72, bar=beat*4;   // A2
+    const keys=ctx.createBiquadFilter(); keys.type="lowpass"; keys.frequency.value=1600; keys.connect(v.input); v.nodes.add(keys);
+    const delay=ctx.createDelay(1), fb=ctx.createGain(), wet=ctx.createGain();
+    delay.delayTime.value=beat*.75; fb.gain.value=.24; wet.gain.value=.16;
+    delay.connect(fb).connect(delay); delay.connect(wet).connect(v.input);
+    for(const n of [delay,fb,wet]) v.nodes.add(n);
+    const chords=[[0,3,7,10],[-4,0,3,7],[3,7,10,14],[-5,-2,2,5]]; let barI=0;
+    H.layer(.05,()=>bar,t=>{ const ch=chords[barI++%chords.length];
+      for(const s of ch){ H.tone({freq:H.semi(root*2,s),t,dur:bar,gain:.026,attack:.03,release:1.6,dest:keys});
+        H.tone({type:"triangle",freq:H.semi(root*2,s),t,dur:bar*.8,gain:.01,attack:.02,release:1.2,dest:keys}); }
+      H.tone({freq:H.semi(root,ch[0]),t,dur:bar*.9,gain:.04,attack:.03,release:1.2}); });
+    let beatI=0;
+    H.layer(.05,()=>beat,t=>{ const b=beatI++%4;
+      if(b===0||b===2) H.tone({freq:118,t,dur:.24,gain:.065,attack:.004,release:.2,glideTo:46});
+      if(b===1||b===3) H.noiseHit({t,dur:.14,gain:.018,freq:1800,q:.7});
+      H.noiseHit({t:t+beat/2,dur:.05,gain:.007,type:"highpass",freq:6200}); });
+    const line=[12,null,null,15,null,19,null,17,null,null,15,null,12,null,null,null]; let noteI=0;
+    H.layer(beat*2,()=>beat,t=>{ const s=line[noteI++%line.length]; if(s==null) return;
+      H.tone({freq:H.semi(root*2,s),t,dur:beat*1.4,gain:.024,attack:.02,release:1,dest:[v.input,delay]}); });
+    H.loopNoise({gain:.0045,type:"lowpass",freq:1800});
+  }
+  // 104.6 — focus ambient: a slow breathing pad over a deep drone, soft air, a rare far chime
+  function buildFocus(v,H){
+    const ctx=v.ctx;
+    const pad=ctx.createBiquadFilter(); pad.type="lowpass"; pad.frequency.value=850; pad.Q.value=.4;
+    const padGain=ctx.createGain(); padGain.gain.value=.8; pad.connect(padGain).connect(v.input);
+    for(const n of [pad,padGain]) v.nodes.add(n);
+    const lfo=H.reg(ctx.createOscillator()), lg=H.reg(ctx.createGain());
+    lfo.frequency.value=.05; lg.gain.value=260; lfo.connect(lg).connect(pad.frequency); lfo.start();
+    const breath=H.reg(ctx.createOscillator()), bg=H.reg(ctx.createGain());
+    breath.frequency.value=.07; bg.gain.value=.18; breath.connect(bg).connect(padGain.gain); breath.start();
+    for(const [f,g] of [[98,.05],[146.83,.032],[196,.026],[246.94,.014]])
+      for(const d of [-3,3]){ const osc=H.reg(ctx.createOscillator()), og=H.reg(ctx.createGain());
+        osc.type="triangle"; osc.frequency.value=f; osc.detune.value=d; og.gain.value=g/2;
+        osc.connect(og).connect(pad); osc.start(); }
+    H.loopNoise({gain:.011,type:"lowpass",freq:320,lfoRate:.045,lfoDepth:.004});
+    H.layer(6,()=>11+Math.random()*6,t=>H.tone({freq:587.33,t,dur:5,gain:.007,attack:.4,release:4.4,pan:Math.random()*.8-.4}));
+  }
+
+  // a soft burst of tuning static: filtered noise swelling and settling, never a click or a blast
+  function staticBurst(a){
+    const ctx=a.ctx, t=ctx.currentTime+.01, dur=o.reduce?.32:.58, peak=o.reduce?.018:.042;
+    const s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    s.buffer=noiseBuf(ctx); s.loop=true; f.type="bandpass"; f.Q.value=.8;
+    f.frequency.setValueAtTime(750,t); f.frequency.exponentialRampToValueAtTime(2600,t+dur*.45);
+    f.frequency.exponentialRampToValueAtTime(950,t+dur);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(peak,t+dur*.3);
+    g.gain.setTargetAtTime(0,t+dur*.45,dur/6);
+    s.connect(f).connect(g).connect(a.bus); s.start(t,Math.random()*1.5); s.stop(t+dur+.15);
+    s.onended=()=>{ try{ s.disconnect(); f.disconnect(); g.disconnect(); }catch{} };
+  }
+  function begin(i,fade,withStatic=false){
+    const a=graph(); if(!a||yielded||disposed) return false;
+    const old=voice, v=makeVoice(i,a), t=a.ctx.currentTime;
+    voice=v; voiceStart=t;
+    v.out.gain.setTargetAtTime(1,t+(withStatic?.16:0),Math.max(.03,fade/3));   // eased in, under the static
+    if(old){ fading.add(old); old.out.gain.cancelScheduledValues(t);
+      old.out.gain.setTargetAtTime(0,t,Math.max(.03,fade/3)); old.dispose(fade*1000+700); }
+    if(withStatic) staticBurst(a);
+    return true;
+  }
+  function cut(fade){ const v=voice; if(!v) return; voice=null;
+    offset+=Math.max(0,v.ctx.currentTime-voiceStart);
+    const t=v.ctx.currentTime; v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0,t,Math.max(.02,fade/3));
+    fading.add(v); v.dispose(fade*1000+700); }
+  function pos(){ if(voice) return offset+Math.max(0,voice.ctx.currentTime-voiceStart);
+    return started?offset:null; }
+  // the room's sound coming up for the first time: the radio is already tuned, so it fades in gently
+  function start(){ started=true; if(mode==="play"&&!voice&&!yielded) begin(cur,1.6); }
+  function play(){ started=true; if(mode==="play"&&voice) return; mode="play"; if(yielded) return;
+    begin(cur,.55); }
+  function pause(){ started=true; if(mode!=="play") return; mode="pause"; cut(.2); }
+  function stop(){ started=true; mode="stop"; cut(.24); offset=0; }
   function toggle(){ if(mode==="play") pause(); else play(); }
-  // something else's music (the TV's film): the song holds where it is, and comes back in there once that ends
+  // something else's music (the TV's film): the radio holds, and comes back once that ends
   function yieldTo(on,fade=1.2){ on=!!on; if(on===yielded) return; yielded=on;
-    if(on){ if(bed) hold={i:cur,pos:pos()??T[cur].loop[0]}; tok++; loading=false; cut(.5); }
-    else if(mode==="play"&&started&&!bed){ const back=!!hold&&hold.i===cur, at=back?hold.pos:T[cur].loop[0]; hold=null; begin(cur,at,fade); } }
-  // a skip: the new song from its start; paused it stays paused there, stopped it only shows its number
-  function select(i){ started=true; cur=((i%N)+N)%N; seekT=performance.now(); hold=null;
-    if(mode==="play"){ cut(.02); begin(cur,T[cur].loop[0],.04,SEEK_MS); } else { tok++; loading=false; if(mode==="pause") hold={i:cur,pos:T[cur].loop[0]}; } }
+    if(on) cut(.5);
+    else if(mode==="play"&&started&&!voice) begin(cur,Math.max(.45,fade)); }
+  // tuning: the new station crossfades in under soft static; paused or stopped it stays silent there, and while the
+  // TV's music holds the radio it tunes silently and comes in on the new station when released
+  function select(i){ started=true; cur=((i%N)+N)%N; seekT=performance.now(); offset=0;
+    if(mode==="play"&&!yielded) begin(cur,voice?1.5:.55,!!voice); }
   function vol(k){ k=Math.max(0,Math.min(STEPS,Math.round(k))); volT=performance.now(); if(k===step) return false; step=k;
-    const a=graph(); if(a) a.bus.gain.setTargetAtTime(o.level*factor(step),a.ctx.currentTime,.035); return true; }
-  return {tracks:T,start,play,pause,stop,toggle,select,next:()=>select(cur+1),prev:()=>select(cur-1),vol,pos,yieldTo,get yielded(){ return yielded; },
-    fetch(i){ song(i).catch(()=>{}); },
-    get track(){ return cur; }, get mode(){ return mode; }, get playing(){ return mode==="play"; }, get step(){ return step; }, get steps(){ return STEPS; },
-    get loading(){ return loading; }, get sounding(){ return !!bed; }, get started(){ return started; }, get seekT(){ return seekT; }, get volT(){ return volT; },
+    const a=graph(); if(a) a.bus.gain.setTargetAtTime((o.level??.42)*factor(step),a.ctx.currentTime,.05); return true; }
+  function dispose(){ disposed=true; cut(.08); for(const v of [...fading]) v.dispose(120); bus=null; }
+  return {tracks:T,stations:T,start,play,pause,stop,toggle,select,next:()=>select(cur+1),prev:()=>select(cur-1),vol,pos,yieldTo,dispose,
+    get yielded(){ return yielded; },
+    fetch(){ /* nothing to fetch: every station is synthesized */ },
+    get track(){ return cur; }, get station(){ return cur; }, get mode(){ return mode; },
+    get playing(){ return mode==="play"; }, get step(){ return step; }, get steps(){ return STEPS; },
+    get loading(){ return false; }, get sounding(){ return !!voice; }, get started(){ return started; },
+    get seekT(){ return seekT; }, get volT(){ return volT; },
     gain:()=>factor(step),
-    // what the music holds decoded: its pieces (at most KEEP) and their samples' bytes
-    held(){ let bytes=0, n=0; for(const p of pieces.values()) if(p.buf){ n++; bytes+=p.buf.length*p.buf.numberOfChannels*4; } return {pieces:n,bytes}; },
-    state(){ return {want:T[cur].id,paused:mode!=="play",bed:!!bed,pos:pos(),track:cur,mode,step,loading}; }};
+    held(){ return {pieces:0,bytes:0,voices:(voice?1:0)+fading.size}; },
+    state(){ return {want:T[cur].id,paused:mode!=="play",bed:!!voice,pos:pos(),track:cur,station:cur,
+      freq:T[cur].freq,title:T[cur].title,mode,step,loading:false}; }};
 }
 
 export function createCDPlayer(THREE, c){
@@ -168,11 +264,13 @@ export function createCDPlayer(THREE, c){
   // The player as gear90s.py builds it, in its own frame (x right, y up, z toward the room): a rounded-square shell
   // (superellipse, 13.2 by 13.6 cm, exponent 2.7) under a silver lid whose top is 2.65 cm up; on the lid's front third
   // the LCD (22 by 6.5 mm) and under it the four buttons (11 by 5.5 mm, 17 mm apart), their glyphs printed above them.
+  // The shell and lid are untouched; the radio dressing (antenna, speaker grille, labels, dial) is added on top.
   const A=.066, B=.068, P=2.7, TOP=.0265;
   const BTN_X=[-.0255,-.0085,.0085,.0255], BTN_Z=.0535;
   const glass=parts.find(o=>{ const b=bbox(o); return Math.abs(b.max.x-.011)<.0015&&Math.abs(b.min.x+.011)<.0015&&Math.abs((b.min.z+b.max.z)/2-.0385)<.002&&b.max.y-b.min.y<.001; });
   const digits=parts.find(o=>o!==glass&&(()=>{ const b=bbox(o); return b.max.y-b.min.y<.0002&&b.min.y>.0268&&Math.abs((b.min.z+b.max.z)/2-.039)<.003&&b.max.x-b.min.x<.02; })());
   if(!glass) return null;
+  const added=[];   // everything this module adds to the group, for dispose()
 
   // ---- the buttons: their triangles come out of the shell's mesh into four of their own, so they can go down when pressed
   const btns=[];
@@ -186,12 +284,11 @@ export function createCDPlayer(THREE, c){
         geo.setIndex(keep);
         take.forEach((tri,i)=>{ const bg=new THREE.BufferGeometry(); for(const [k,a] of Object.entries(geo.attributes)) bg.setAttribute(k,a); bg.setIndex(tri);
           const m=new THREE.Mesh(bg,src.material); m.name="gear_discman_btn"+i; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
-          m.castShadow=src.castShadow; m.receiveShadow=src.receiveShadow; m.renderOrder=src.renderOrder; g.add(m);
+          m.castShadow=src.castShadow; m.receiveShadow=src.receiveShadow; m.renderOrder=src.renderOrder; g.add(m); added.push(m);
           btns.push({mesh:m,y0:m.position.y,press:-1}); }); } } }
 
-  // ---- the volume wheel: a knurled thumbwheel in a slot in the lid, right of the LCD, standing 2.2 mm proud of it; you roll
-  // it back to turn the music up. VOL is printed in front of it. (Blender, next time: gear90s.py should model it, and the
-  // bake would light it.)
+  // ---- the volume wheel: a knurled thumbwheel in a slot in the lid, right of the dial, standing 2.2 mm proud of it; you roll
+  // it back to turn the radio up. VOL is printed in front of it.
   const WR=.0065, WW=.0046, WX=.046, WZ=.034, WOUT=.0022, CHORD=2*Math.sqrt(WR*WR-(WR-WOUT)**2);
   const wAxis=new V3(1,0,0), wC=new V3(WX,TOP+WOUT-WR,WZ);
   const wheel=new THREE.Group(), spin=new THREE.Group(); wheel.name="gear_discman_wheel"; wheel.add(spin);
@@ -201,24 +298,57 @@ export function createCDPlayer(THREE, c){
     sh.closePath();
     const eg=new THREE.ExtrudeGeometry(sh,{depth:WW-.0006,bevelEnabled:true,bevelThickness:.0003,bevelSize:.00018,bevelSegments:1,curveSegments:1});
     eg.translate(0,0,-(WW-.0006)/2); eg.computeVertexNormals();
-    const rim=new THREE.Mesh(eg,new THREE.MeshStandardMaterial({color:"#4a4d53",roughness:.36,metalness:0})); rim.name="gear_discman_wheel_rim"; spin.add(rim);
+    const rim=new THREE.Mesh(eg,new THREE.MeshStandardMaterial({color:"#5a4632",roughness:.42,metalness:0})); rim.name="gear_discman_wheel_rim"; spin.add(rim);
     // its faces: a ring pressed into each, catching a little light on the side you see
-    const hub=new THREE.Mesh(new THREE.RingGeometry(.0011,WR-.0011,40),new THREE.MeshStandardMaterial({color:"#2a2c30",roughness:.38,metalness:0,side:THREE.DoubleSide}));
+    const hub=new THREE.Mesh(new THREE.RingGeometry(.0011,WR-.0011,40),new THREE.MeshStandardMaterial({color:"#33271a",roughness:.42,metalness:0,side:THREE.DoubleSide}));
     hub.position.z=WW/2+.00002; spin.add(hub); const hub2=hub.clone(); hub2.position.z=-hub.position.z; spin.add(hub2);
     // (the extrusion's axis is its z: turned onto the wheel's)
     wheel.quaternion.setFromUnitVectors(new V3(0,0,1),wAxis); wheel.position.copy(wC);
     // the slot in the lid it comes out of, and the print in front of it
     const slot=new THREE.Mesh(new THREE.PlaneGeometry(WW+.0014,CHORD+.0014).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:"#0b0c0e"}));
-    slot.position.set(WX,TOP+.00005,WZ); slot.name="gear_discman_slot"; g.add(slot);
+    slot.position.set(WX,TOP+.00005,WZ); slot.name="gear_discman_slot"; g.add(slot); added.push(slot);
     const pc=document.createElement("canvas"); pc.width=256; pc.height=128; const pg=pc.getContext("2d");
     pg.fillStyle="#fff"; pg.font='700 74px "Helvetica Neue",Arial,sans-serif'; pg.textAlign="center"; pg.textBaseline="middle"; pg.fillText("VOL",128,70);
     const ptex=new THREE.CanvasTexture(pc);
-    const print=new THREE.Mesh(new THREE.PlaneGeometry(.008,.004).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:"#2e2f31",roughness:.6,alphaMap:ptex,transparent:true,depthWrite:false}));
-    print.position.set(WX,TOP+.00005,WZ+CHORD/2+.0032); print.name="gear_discman_volprint"; g.add(print); }
-  g.add(wheel);
+    const print=new THREE.Mesh(new THREE.PlaneGeometry(.008,.004).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:"#3a2c1c",roughness:.6,alphaMap:ptex,transparent:true,depthWrite:false}));
+    print.position.set(WX,TOP+.00005,WZ+CHORD/2+.0032); print.name="gear_discman_volprint"; g.add(print); added.push(print); }
+  g.add(wheel); added.push(wheel);
   let wAng=0, wAngTo=0;
 
-  // ---- the LCD: a canvas over the glass, lit by the bake like the glass it covers, with its backlight as its glow
+  // ---- radio dressing: a telescopic antenna at the back-left corner, a speaker grille on the lid's left, and printed
+  // labels under the buttons. New meshes only, in their own materials — the baked shell and its lightmaps are untouched.
+  const ANT_BASE=new V3(-.052,TOP,-.052), ANT_LEN=.075;
+  { const chrome=new THREE.MeshStandardMaterial({color:"#c9ccd1",roughness:.3,metalness:.85});
+    const dark=new THREE.MeshStandardMaterial({color:"#33271a",roughness:.45,metalness:.1});
+    const ant=new THREE.Group(); ant.name="gear_radio_antenna"; ant.position.copy(ANT_BASE);
+    ant.rotation.set(-.36,0,.58);   // leaning up, back and to the left, as a desk radio's does
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.0034,.004,.0045,20),dark); base.position.y=.002; ant.add(base);
+    const lower=new THREE.Mesh(new THREE.CylinderGeometry(.0011,.0013,.04,12),chrome); lower.position.y=.024; ant.add(lower);
+    const upper=new THREE.Mesh(new THREE.CylinderGeometry(.00065,.00085,.038,10),chrome); upper.position.y=.056; ant.add(upper);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(.002,14,10),chrome); tip.position.y=ANT_LEN+.002; ant.add(tip);
+    ant.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+    g.add(ant); added.push(ant); }
+  { const gc=document.createElement("canvas"); gc.width=gc.height=256; const gg=gc.getContext("2d");
+    gg.strokeStyle="rgba(58,38,20,.75)"; gg.lineWidth=5;
+    gg.beginPath(); gg.arc(128,128,118,0,Math.PI*2); gg.stroke();
+    gg.fillStyle="rgba(58,38,20,.55)";
+    for(let y=22;y<235;y+=17) for(let x=22+((y/17|0)%2)*8;x<235;x+=17){
+      if(Math.hypot(x-128,y-128)<108){ gg.beginPath(); gg.arc(x,y,4.4,0,Math.PI*2); gg.fill(); } }
+    const gtex=new THREE.CanvasTexture(gc); gtex.colorSpace=THREE.SRGBColorSpace; gtex.anisotropy=8;
+    const grille=new THREE.Mesh(new THREE.PlaneGeometry(.036,.036).rotateX(-Math.PI/2),
+      new THREE.MeshStandardMaterial({map:gtex,transparent:true,roughness:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+    grille.position.set(-.04,TOP+.00007,0); grille.name="gear_radio_speaker"; grille.renderOrder=1;
+    g.add(grille); added.push(grille); }
+  { const lc=document.createElement("canvas"); lc.width=1024; lc.height=96; const lg2=lc.getContext("2d");
+    lg2.fillStyle="#fff"; lg2.font='700 52px "Helvetica Neue",Arial,sans-serif'; lg2.textAlign="center"; lg2.textBaseline="middle";
+    ["PREV","PLAY","STOP","NEXT"].forEach((s,i)=>lg2.fillText(s,128+i*256,52));
+    const ltex=new THREE.CanvasTexture(lc); ltex.anisotropy=8;
+    const labels=new THREE.Mesh(new THREE.PlaneGeometry(.068,.0064).rotateX(-Math.PI/2),
+      new THREE.MeshStandardMaterial({color:"#3a2c1c",roughness:.6,alphaMap:ltex,transparent:true,depthWrite:false}));
+    labels.position.set(0,TOP+.00006,.0638); labels.name="gear_radio_labels"; labels.renderOrder=1;
+    g.add(labels); added.push(labels); }
+
+  // ---- the dial: a canvas over the glass, lit by the bake like the glass it covers, with a warm amber backlight
   const LW=.022, LH=.0065, LZ=.0385, LY=.027+.00004;
   const CW=704, CH=208, cv=document.createElement("canvas"); cv.width=CW; cv.height=CH; const lg=cv.getContext("2d");
   const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8; tex.channel=0;
@@ -231,12 +361,12 @@ export function createCDPlayer(THREE, c){
     lcdGeo.setAttribute("uv1",new THREE.BufferAttribute(u1,2)); }
   const lcdMat=glass.material.clone(); lcdMat.onBeforeCompile=glass.material.onBeforeCompile; lcdMat.customProgramCacheKey=glass.material.customProgramCacheKey;
   Object.assign(lcdMat,{map:tex,emissiveMap:tex,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  lcdMat.color.set("#ffffff"); lcdMat.emissive.set("#4fe3a1"); lcdMat.emissiveIntensity=0;
-  const lcd=new THREE.Mesh(lcdGeo,lcdMat); lcd.name="gear_discman_lcd"; lcd.position.copy(glass.position); lcd.quaternion.copy(glass.quaternion); g.add(lcd);
-  if(digits) digits.visible=false;   // the bake's digits ("07 3:41"): the canvas shows what plays
+  lcdMat.color.set("#ffffff"); lcdMat.emissive.set("#ffab4a"); lcdMat.emissiveIntensity=0;
+  const lcd=new THREE.Mesh(lcdGeo,lcdMat); lcd.name="gear_discman_lcd"; lcd.position.copy(glass.position); lcd.quaternion.copy(glass.quaternion); g.add(lcd); added.push(lcd);
+  if(digits) digits.visible=false;   // the bake's digits ("07 3:41"): the canvas shows the station
 
-  // segments, drawn as an LCD's are: all of them faintly there, the lit ones dark, leaning a little
-  const BG="#8d9676", ON="rgba(30,37,29,.92)", GHOST="rgba(30,37,29,.075)", LEAN=.1;
+  // segments, drawn as a backlit dial's are: all of them faintly there, the lit ones dark brown, leaning a little
+  const ON="rgba(62,32,8,.94)", GHOST="rgba(62,32,8,.10)", ACCENT="#b33a00", LEAN=.06;
   let skewY0=0;
   const sk=(x,y)=>[x+(skewY0-y)*LEAN,y];
   function poly(pts,style){ lg.fillStyle=style; lg.beginPath(); pts.forEach(([x,y],i)=>{ const [a,b]=sk(x,y); i?lg.lineTo(a,b):lg.moveTo(a,b); }); lg.closePath(); lg.fill(); }
@@ -244,17 +374,15 @@ export function createCDPlayer(THREE, c){
   function vbar(x,y0,y1,s,st){ poly([[x,y0],[x+s/2,y0+s/2],[x+s/2,y1-s/2],[x,y1],[x-s/2,y1-s/2],[x-s/2,y0+s/2]],st); }
   function dbar(x0,y0,x1,y1,s,st){ const dx=x1-x0, dy=y1-y0, l=Math.hypot(dx,dy), nx=-dy/l*s/2, ny=dx/l*s/2; poly([[x0+nx,y0+ny],[x1+nx,y1+ny],[x1-nx,y1-ny],[x0-nx,y0-ny]],st); }
   // a 14-segment cell: a b c d e f (the 7-segment ring), G H (the middle's halves), i j k (upper diagonal, spine, diagonal), l m n (lower)
-  const F14={" ":"","0":"abcdef","1":"bc","2":"abdeGH","3":"abcdGH","4":"bcfGH","5":"acdfGH","6":"acdefGH","7":"abc","8":"abcdefGH","9":"abcdfGH","-":"GH",
+  const F14={" ":"","0":"abcdef","1":"bc","2":"abdeGH","3":"abcdGH","4":"bcfGH","5":"acdfGH","6":"acdefGH","7":"abc","8":"abcdefGH","9":"abcdfGH","-":"GH",".":"",
     A:"abcefGH",B:"abcdjmH",C:"adef",D:"abcdjm",E:"adefG",F:"aefG",G:"acdefH",H:"bcefGH",I:"adjm",J:"bcde",K:"efGkn",L:"def",M:"bcefik",N:"bcefin",O:"abcdef",
     P:"abefGH",Q:"abcdefn",R:"abefGHn",S:"acdfGH",T:"ajm",U:"bcdef",V:"efkl",W:"bcefln",X:"ikln",Y:"ikm",Z:"adkl"};
-  const F7={"0":"abcdef","1":"bc","2":"abdeGH","3":"abcdGH","4":"bcfGH","5":"acdfGH","6":"acdefGH","7":"abc","8":"abcdefGH","9":"abcdfGH","-":"GH"," ":""};
-  function cell(ch,X,Y,w,h,s,fourteen){
-    const on=(fourteen?F14:F7)[ch]??"", all=fourteen?"abcdefGHijklmn":"abcdefg", q=s*.16, mx=X+w/2, my=Y+h/2;
+  function cell(ch,X,Y,w,h,s){
+    const on=F14[ch]??"", all="abcdefGHijklmn", q=s*.16, mx=X+w/2, my=Y+h/2;
     skewY0=Y+h;
-    for(const seg of all){ const st=(seg==="g"?/[GH]/.test(on):on.includes(seg))?ON:GHOST;
+    for(const seg of all){ const st=on.includes(seg)?ON:GHOST;
       if(seg==="a") hbar(X+q,X+w-q,Y+s/2,s,st);
       else if(seg==="d") hbar(X+q,X+w-q,Y+h-s/2,s,st);
-      else if(seg==="g") hbar(X+q,X+w-q,my,s,st);   // (seven segments: one middle bar)
       else if(seg==="G") hbar(X+q,mx-q*.6,my,s,st);
       else if(seg==="H") hbar(mx+q*.6,X+w-q,my,s,st);
       else if(seg==="f") vbar(X+s/2,Y+q,my-q*.6,s,st);
@@ -276,49 +404,77 @@ export function createCDPlayer(THREE, c){
     else if(kind==="stop") poly([[x,y],[x+sz*.85,y],[x+sz*.85,y+sz*.85],[x,y+sz*.85]],st);
   }
   function small(text,x,y,px,on,align="left"){ lg.save(); lg.font=`700 ${px}px "Helvetica Neue",Arial,sans-serif`; lg.textAlign=align; lg.textBaseline="alphabetic";
-    lg.fillStyle=on?ON:GHOST; lg.setTransform(1,0,-LEAN,1,LEAN*y,0); lg.fillText(text,x,y); lg.restore(); }
-  function battery(x,y,on){ skewY0=y+22; poly([[x,y],[x+46,y],[x+46,y+22],[x,y+22]],on?ON:GHOST); lg.fillStyle=BG; poly([[x+4,y+4],[x+42,y+4],[x+42,y+18],[x+4,y+18]],BG);
-    for(let k=0;k<3;k++) poly([[x+7+k*12,y+7],[x+16+k*12,y+7],[x+16+k*12,y+15],[x+7+k*12,y+15]],on?ON:GHOST); poly([[x+46,y+7],[x+51,y+7],[x+51,y+15],[x+46,y+15]],on?ON:GHOST); }
+    lg.fillStyle=on?ON:GHOST; lg.fillText(text,x,y); lg.restore(); }
 
-  // what the LCD shows: the song's number and time (blinking while paused), its name after a skip, or the volume's bars
+  // what the dial shows: the station's name after tuning, its frequency the rest of the time, or the volume's bars —
+  // always over the tuning scale, whose needle glides slowly to the station (at once, with reduced motion)
   let near=false, nameT=-1e9, actT=-1e9, drawn="", light=0;
-  const NAME_MS=2300, VOL_MS=1600, SCROLL_MS=240;   // a name longer than the LCD's ten cells scrolls through them, a cell at a time
-  const nameMs=()=>NAME_MS+Math.max(0,M.tracks[M.track].title.length-10)*SCROLL_MS;
-  const nameOff=now=>{ const over=M.tracks[M.track].title.length-10; return over<=0?0:Math.max(0,Math.min(over,Math.floor((now-Math.max(nameT,M.seekT)-700)/SCROLL_MS))); };
+  let dispFreq=M.tracks[M.track].freq;
+  const NAME_MS=2600, VOL_MS=1600, SCROLL_MS=260;   // a name longer than the dial's ten cells scrolls through them, a cell at a time
+  const nameMs=()=>NAME_MS+(c.reduce?0:Math.max(0,M.tracks[M.track].title.length-10)*SCROLL_MS);
+  const nameOff=now=>{ if(c.reduce) return 0; const over=M.tracks[M.track].title.length-10;
+    return over<=0?0:Math.max(0,Math.min(over,Math.floor((now-Math.max(nameT,M.seekT)-700)/SCROLL_MS))); };
   const held=()=>M.mode==="pause"||(M.mode==="play"&&M.yielded);   // (held: while the TV's film plays its music)
-  const mmss=s=>{ s=Math.max(0,Math.floor(s)); return [String(Math.floor(s/60)%10),String(s%60).padStart(2,"0")]; };
   function screen(now){ if(now-M.volT<VOL_MS) return "vol"; if(now-Math.max(nameT,M.seekT)<nameMs()) return "name"; return "time"; }
-  function lcdKey(now){ const sc=screen(now), t=M.pos(), tr=M.tracks[M.track];
-    const secs=M.mode==="stop"||t==null?-1:Math.floor(t-tr.loop[0]);
-    const blink=held()&&(now%1000)>620;
-    return [sc,M.track,M.mode,M.loading?1:0,sc==="time"?secs:sc==="name"?nameOff(now):0,blink?1:0,M.step,M.yielded?1:0].join("|"); }
+  function lcdKey(now){ const sc=screen(now);
+    const blink=!c.reduce&&held()&&(now%1000)>620;
+    return [sc,M.track,M.mode,sc==="name"?nameOff(now):0,blink?1:0,M.step,M.yielded?1:0,Math.round(dispFreq*20)].join("|"); }
+  function drawDial(){   // the FM scale along the bottom: ticks, station markers, the needle
+    const x0=44, x1=660, y=166, fx=f=>x0+(f-87.5)/(108.5-87.5)*(x1-x0);
+    lg.strokeStyle="rgba(62,32,8,.55)"; lg.lineWidth=3;
+    lg.beginPath(); lg.moveTo(x0,y); lg.lineTo(x1,y); lg.stroke();
+    lg.fillStyle=ON; lg.font='700 21px "Helvetica Neue",Arial,sans-serif'; lg.textAlign="center"; lg.textBaseline="alphabetic";
+    for(let f=88;f<=108;f++){ const x=fx(f), major=f%4===0;
+      lg.strokeStyle=major?"rgba(62,32,8,.8)":"rgba(62,32,8,.4)"; lg.lineWidth=major?3:2;
+      lg.beginPath(); lg.moveTo(x,y); lg.lineTo(x,y-(major?17:10)); lg.stroke();
+      if(major) lg.fillText(String(f),x,y+30); }
+    for(const s of M.tracks){ const x=fx(s.freq), curS=s===M.tracks[M.track];
+      lg.fillStyle=curS?ACCENT:"rgba(62,32,8,.45)";
+      lg.beginPath(); lg.arc(x,y-24,curS?6:4,0,Math.PI*2); lg.fill(); }
+    const nx=fx(Math.max(87.5,Math.min(108.5,dispFreq)));
+    lg.strokeStyle=ACCENT; lg.lineWidth=5; lg.beginPath(); lg.moveTo(nx,y+8); lg.lineTo(nx,y-34); lg.stroke();
+    lg.fillStyle=ACCENT; lg.beginPath(); lg.moveTo(nx-9,y-34); lg.lineTo(nx+9,y-34); lg.lineTo(nx,y-20); lg.closePath(); lg.fill();
+  }
   function drawLCD(now){
-    const sc=screen(now), tr=M.tracks[M.track], playing=M.mode==="play", t=M.pos();
-    lg.setTransform(1,0,0,1,0,0); lg.fillStyle=BG; lg.fillRect(0,0,CW,CH);
-    // the small print along the top: what the disc is doing, repeat one, the battery
-    icon("play",250,16,24,playing&&!M.loading&&!M.yielded); icon("pause",286,16,24,held()); icon("stop",322,17,22,M.mode==="stop");
-    small("TRACK",26,38,22,sc==="time"); small("RPT 1",566,38,22,true); battery(636,17,true);
-    if(sc==="name"){ const s=tr.title.toUpperCase().slice(nameOff(now)).padEnd(10).slice(0,10); for(let i=0;i<10;i++) cell(s[i],26+i*66,58,54,130,11,true); }
-    else if(sc==="vol"){ for(let i=0;i<3;i++) cell("VOL"[i],26+i*66,58,54,130,11,true);
-      for(let i=0;i<10;i++){ const h=36+i*10.4, x=248+i*44; skewY0=188; poly([[x,188-h],[x+32,188-h],[x+32,188],[x,188]],i<M.step?ON:GHOST); } }
+    const sc=screen(now), tr=M.tracks[M.track], playing=M.mode==="play";
+    lg.setTransform(1,0,0,1,0,0);
+    const grad=lg.createLinearGradient(0,0,0,CH);   // warm backlit amber, brighter at the top like a dial lamp
+    grad.addColorStop(0,"#f8e2b0"); grad.addColorStop(.55,"#f2cd85"); grad.addColorStop(1,"#e7b96a");
+    lg.fillStyle=grad; lg.fillRect(0,0,CW,CH);
+    lg.strokeStyle="rgba(90,50,10,.4)"; lg.lineWidth=4; lg.strokeRect(5,5,CW-10,CH-10);
+    // the small print along the top: FM stereo, what the radio is doing, the station's kind
+    small("FM STEREO",26,36,23,true);
+    icon("play",308,15,23,playing&&!M.yielded); icon("pause",342,15,23,held()); icon("stop",376,16,21,M.mode==="stop");
+    small(tr.tag||"",678,36,23,true,"right");
+    if(sc==="name"){ const s=tr.title.toUpperCase().slice(nameOff(now)).padEnd(10).slice(0,10);
+      for(let i=0;i<10;i++) cell(s[i],26+i*66,50,54,72,10); }
+    else if(sc==="vol"){ for(let i=0;i<3;i++) cell("VOL"[i],26+i*66,50,54,72,10);
+      for(let i=0;i<10;i++){ const h=22+i*5.4, x=252+i*43; skewY0=122;
+        poly([[x,122-h],[x+30,122-h],[x+30,122],[x,122]],i<M.step?ON:GHOST); } }
     else {
-      const n=String(M.track+1).padStart(2,"0"); cell(n[0],26,58,74,130,15,false); cell(n[1],114,58,74,130,15,false);
-      const secs=M.mode==="stop"||t==null?0:t-tr.loop[0], [m,ss]=mmss(secs), hide=held()&&(now%1000)>620, dash=M.loading&&playing;
-      const d=dash?["-","-","-"]:hide?[" "," "," "]:[m,ss[0],ss[1]];
-      cell(d[0],334,58,74,130,15,false); dot(430,98,8,!hide); dot(424,150,8,!hide); cell(d[1],454,58,74,130,15,false); cell(d[2],542,58,74,130,15,false);
+      const hide=!c.reduce&&held()&&(now%1000)>620;
+      const f=hide?"    ":tr.freq.toFixed(1).padStart(5," ");   // " 88.1" .. "104.6"
+      const digitsOnly=f.replace(".","");
+      for(let i=0;i<4;i++) cell(digitsOnly[i],26+i*66,46,54,78,11);
+      dot(218,116,7,!hide);   // the decimal point, between the third and fourth digit cells
+      small("MHz",312,122,26,true);
+      small(tr.short||tr.title.toUpperCase(),404,92,37,true);
+      small((tr.tag||"")+(M.mode==="stop"?" · OFF":held()?" · PAUSED":""),404,124,22,true);
     }
+    drawDial();
     tex.needsUpdate=true;
   }
 
   // ---- the parts you can press: boxes a little bigger than the buttons (their glyphs included) and than the wheel, never drawn
   const pick=new Map(), hidden=new THREE.MeshBasicMaterial({visible:false});
-  const proxy=(geo,part,i)=>{ const m=new THREE.Mesh(geo,hidden); m.name="gear_discman_hit_"+part+(i??""); m.visible=false; g.add(m); c.interact.set(m,{kind:"cd",label:"CD PLAYER",part,i}); pick.set(m,{part,i}); return m; };
+  const proxy=(geo,part,i)=>{ const m=new THREE.Mesh(geo,hidden); m.name="gear_discman_hit_"+part+(i??""); m.visible=false; g.add(m); added.push(m);
+    c.interact.set(m,{kind:"cd",label:"RADIO · TUNE",part,i}); pick.set(m,{part,i}); return m; };
   BTN_X.forEach((x,i)=>{ const m=proxy(new THREE.BoxGeometry(.0145,.0034,.0118),"btn",i); m.position.set(x,TOP+.0012,.0512); });
   { const m=proxy(new THREE.BoxGeometry(.0115,.006,CHORD+.0105),"wheel"); m.position.set(WX,TOP+.0012,WZ+.0022); }
   const partOf=h=>pick.get(h)||(h===glass||h===digits?{part:"lcd"}:{part:"body"});
   g.updateWorldMatrix(true,true);
 
-  // ---- sounds of its own: a small plastic click, the laser seeking, the wheel's detents
+  // ---- sounds of its own: a small warm plastic click and the wheel's detents (tuning static is the music's)
   let noise=null;
   function snd(kind){
     const a=c.audio&&c.audio(); if(!a) return; const ac=a.ctx, t=ac.currentTime+.005;
@@ -326,33 +482,40 @@ export function createCDPlayer(THREE, c){
     const burst=(dt,f,q,amp,dur,type="bandpass")=>{ const s=ac.createBufferSource(), fl=ac.createBiquadFilter(), gg=ac.createGain();
       s.buffer=noise; fl.type=type; fl.frequency.value=f; fl.Q.value=q; gg.gain.setValueAtTime(.0001,t+dt); gg.gain.exponentialRampToValueAtTime(amp,t+dt+.0008); gg.gain.exponentialRampToValueAtTime(.0001,t+dt+.0008+dur);
       s.connect(fl).connect(gg).connect(a.out); s.start(t+dt,Math.random()*.5); s.stop(t+dt+dur+.03); };
-    if(kind==="press"){ burst(0,3900,3,.22,.006); burst(0,520,1,.1,.012,"lowpass"); burst(.075,4600,4,.08,.004); }
-    else if(kind==="seek"){ for(let k=0;k<5;k++) burst(.05+k*(.045+Math.random()*.02),6800+Math.random()*1500,6,.035,.003); burst(.02,1100,2.2,.018,.32); }
-    else if(kind==="tick") burst(0,5600,7,.07,.003);
-    else if(kind==="end") burst(0,2600,5,.06,.004);
+    if(kind==="press"){ burst(0,2400,2.5,.16,.007); burst(0,420,1,.09,.014,"lowpass"); burst(.075,3000,3,.05,.004); }
+    else if(kind==="tick") burst(0,4200,6,.05,.003);
+    else if(kind==="end") burst(0,1900,4,.05,.004);
   }
 
   // ---- what the parts do
   function light_(){ actT=performance.now(); }
-  // heard: the room's sound was on before this press (a press in a silent room brings the sound and the music)
-  // the player used (Felix, 27 Sep 21:32Z: "if the user interacts with the discman, we should mute the home video music and
-  // play whatever the discman is playing"): the page may give the CD the music, from the TV's (c.claim); held for it, ▶‖ plays
+  const station=()=>M.tracks[M.track];
+  const title=()=>station().freq.toFixed(1)+" FM "+station().title;
+  function sayStation(prefix=""){ const s=station();
+    say(prefix+s.freq.toFixed(1)+" FM, "+s.title+(s.external
+      ?" — an original instrumental bed; real classics are linked in Credits.":"")); }
+  // heard: the room's sound was on before this press (a press in a silent room brings the sound and the radio)
+  // the radio used: the page may give it the music, from the TV's (c.claim); held for it, ▶‖ plays
   const claim=how=>{ if(c.claim) c.claim(how); };
   function press(i,heard=!!(c.audio&&c.audio())){
     const b=btns[i]; if(b) b.press=performance.now(); snd("press"); light_();
     if(i===1){ if(M.yielded||!heard||!M.playing){ claim("play"); c.soundOn&&c.soundOn(); M.play(); } else M.pause(); }
     else if(i===2){ M.stop(); c.give&&c.give(); }   // (and gives the music back, if it took it)
-    else { claim("skip"); c.soundOn&&c.soundOn(); if(i===0) M.prev(); else M.next(); if(M.playing) snd("seek"); }
-    say(i===2?"Stopped":i===1?(M.playing?"Playing ":"Paused, ")+title():title());
+    else { claim("skip"); c.soundOn&&c.soundOn(); if(i===0) M.prev(); else M.next(); }
+    if(i===2) say("Radio off");
+    else if(i===1) sayStation(M.playing?"Playing ":"Paused, ");
+    else sayStation("Tuning to ");
   }
+  function preset(i,heard=!!(c.audio&&c.audio())){ if(i<0||i>=M.tracks.length) return false;
+    const b=btns[3]; if(b) b.press=performance.now(); snd("press"); light_();
+    claim("skip"); c.soundOn&&c.soundOn(); M.select(i); sayStation("Tuning to "); return true; }
   function turn(d){ claim("turn"); const was=M.step; if(!M.vol(M.step+d)){ snd("end"); return false; } wAngTo-=(M.step-was)*Math.PI*2/24; snd("tick"); light_(); say("Volume "+M.step+" of "+M.steps,true); return true; }
   let sayT=0;
   function say(text,soft){ if(!c.live) return; const now=performance.now(); if(soft&&now-sayT<700) return; sayT=now; c.live(text); }
-  const title=()=>M.tracks[M.track].title;
   function act(h,heard){ const p=partOf(h); if(!near) return;
     if(p.part==="btn") press(p.i,heard);
     else if(p.part==="wheel") turn(1);
-    else if(p.part==="lcd"){ claim("look"); nameT=performance.now(); light_(); snd("press"); } }
+    else if(p.part==="lcd"){ claim("look"); nameT=performance.now(); light_(); snd("press"); sayStation(); } }
   // the wheel: a drag up turns it up, a tap above its middle a step up, below a step down
   let hold=null, acc=0, accT=0;
   function grab(h,e){ const p=partOf(h); if(!near||p.part!=="wheel") return false; hold={y:e.clientY,x:e.clientX,s:M.step,moved:false}; light_(); return true; }
@@ -360,25 +523,28 @@ export function createCDPlayer(THREE, c){
     const want=Math.max(0,Math.min(M.steps,hold.s+Math.round(dy/14))); if(want!==M.step) turn(want-M.step); }
   function release(e){ const h=hold; hold=null; if(!h||h.moved||!e) return;
     const s=wC.clone().applyMatrix4(g.matrixWorld).project(c.view()), cy=(-s.y*.5+.5)*innerHeight; turn(e.clientY<cy?1:-1); }
-  // the mouse wheel over the player: a notch a step (up louder); a trackpad's small deltas add up, 50 px a step
+  // the mouse wheel over the radio: a notch a step (up louder); a trackpad's small deltas add up, 50 px a step
   function wheelIn(h,dy){ if(!near) return false; const now=performance.now(); if(now-accT>350) acc=0; accT=now;
     if(Math.abs(dy)>=50){ acc=0; turn(dy<0?1:-1); return true; }
     acc+=dy; if(Math.abs(acc)>=50){ turn(acc<0?1:-1); acc=0; } return true; }
   function key(k){ if(!near) return false;
     if(k==="arrowleft") press(0); else if(k==="arrowright") press(3); else if(k===" "||k==="spacebar") press(1);
-    else if(k==="arrowup") turn(1); else if(k==="arrowdown") turn(-1); else return false; return true; }
-  function tip(h){ const p=partOf(h), tr=title().toUpperCase();
+    else if(k==="arrowup") turn(1); else if(k==="arrowdown") turn(-1);
+    else if(/^[1-9]$/.test(k)) return preset(+k-1);
+    else return false; return true; }
+  function tip(h){ const p=partOf(h), s=station(), name=s.title.toUpperCase();
     if(c.canvas) c.canvas.style.cursor=near&&p.part==="wheel"?"ns-resize":"pointer";
-    if(!near) return "CD PLAYER · "+(M.mode==="stop"?"STOPPED":tr);
-    if(p.part==="btn") return ["PREVIOUS SONG",M.playing&&!M.yielded?"PAUSE":"PLAY","STOP","NEXT SONG"][p.i];
+    if(!near) return "RADIO · TUNE · "+s.freq.toFixed(1)+" "+name;
+    if(p.part==="btn") return ["PREVIOUS STATION",M.playing&&!M.yielded?"PAUSE":"PLAY","STOP","NEXT STATION"][p.i];
     if(p.part==="wheel") return "VOLUME · "+M.step;
-    return tr+" · "+(M.mode==="stop"?"STOPPED":held()?"PAUSED":"PLAYING"); }
+    return s.freq.toFixed(1)+" FM · "+name+" · "+(M.mode==="stop"?"OFF":held()?"PAUSED":"PLAYING"); }
 
-  // ---- the close-up: looking down at the lid from its front right, the whole player in the picture
+  // ---- the close-up: looking down at the lid from its front right, the whole radio (antenna included) in the picture
   const EL=THREE.MathUtils.degToRad(57), AZ=THREE.MathUtils.degToRad(11);
   const LOOK=new V3(.003,.018,.006);
   const outline=[]; for(let k=0;k<48;k++){ const t=k/48*Math.PI*2, cx=Math.cos(t), sz=Math.sin(t);
     const x=A*Math.sign(cx)*Math.pow(Math.abs(cx),2/P), z=B*Math.sign(sz)*Math.pow(Math.abs(sz),2/P); outline.push(new V3(x,0,z),new V3(x,TOP,z)); }
+  outline.push(ANT_BASE.clone(),new V3(-.073,.052,-.066),new V3(-.092,.082,-.078));   // the antenna's base, middle and tip
   function shot(){
     g.updateWorldMatrix(true,false);
     const cam=c.view(), tv=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)), asp=innerWidth/innerHeight, th=tv*asp;
@@ -398,7 +564,13 @@ export function createCDPlayer(THREE, c){
   function limits(ctl){ const s=shot(), o=s.pos.clone().sub(s.tgt), az=Math.atan2(o.x,o.z), po=Math.acos(o.y/o.length()), d=o.length();
     ctl.minAzimuthAngle=az-.6; ctl.maxAzimuthAngle=az+.6; ctl.minPolarAngle=Math.max(.12,po-.45); ctl.maxPolarAngle=Math.min(1.32,po+.5);
     ctl.minDistance=Math.min(.12,d*.6); ctl.maxDistance=Math.max(.7,d*1.8); }
-  function setNear(v){ if(near===v) return; near=v; if(v){ nameT=performance.now(); light_(); M.tracks.forEach((_,i)=>M.fetch(i)); } else { hold=null; acc=0; } }
+  function setNear(v){ if(near===v) return; near=v; if(v){ nameT=performance.now(); light_(); } else { hold=null; acc=0; } }
+  function dispose(){   // take the dressing, dial and proxies back off; the shell's own meshes stay as the scene made them
+    for(const m of added){ c.interact.delete(m); m.traverse?.(o=>{ o.geometry?.dispose?.();
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      for(const mt of mats){ if(!mt) continue; mt.map?.dispose?.(); mt.alphaMap?.dispose?.(); if(mt!==hidden) mt.dispose?.(); } });
+      m.parent?.remove(m); }
+    hidden.dispose(); tex.dispose(); if(digits) digits.visible=true; }
 
   // ---- once a frame
   const PRESS=.0007;
@@ -407,17 +579,21 @@ export function createCDPlayer(THREE, c){
     for(const b of btns){ if(b.press<0) continue; const k=(now-b.press)/1000, e=k<.04?k/.04:k<.13?1:Math.max(0,1-(k-.13)/.09);
       b.mesh.position.y=b.y0-e*PRESS; if(k>.25){ b.press=-1; b.mesh.position.y=b.y0; } }
     if(wAng!==wAngTo){ wAng+=(wAngTo-wAng)*Math.min(1,dt*(c.reduce?60:18)); if(Math.abs(wAngTo-wAng)<1e-4) wAng=wAngTo; spin.rotation.z=wAng; }
-    // the backlight: on in the close-up, and for a few seconds after a press anywhere; it comes up and fades like an EL panel
-    const want=near||now-actT<5000?1:0; if(light!==want){ light+=(want-light)*Math.min(1,dt*(want>light?7:2.2)); if(Math.abs(want-light)<.004) light=want; lcdMat.emissiveIntensity=1.1*light; }
+    // the needle glides slowly and smoothly to the tuned station (at once, with reduced motion)
+    const target=station().freq;
+    if(dispFreq!==target){ dispFreq=c.reduce?target:dispFreq+(target-dispFreq)*Math.min(1,dt*2.1);
+      if(Math.abs(target-dispFreq)<.004) dispFreq=target; }
+    // the backlight: on in the close-up, and for a few seconds after a press anywhere; it comes up and fades like a dial lamp
+    const want=near||now-actT<5000?1:0; if(light!==want){ light+=(want-light)*Math.min(1,dt*(want>light?5.5:1.8)); if(Math.abs(want-light)<.004) light=want; lcdMat.emissiveIntensity=1.15*light; }
     const k=lcdKey(now); if(k!==drawn){ drawn=k; drawLCD(now); }
   }
   drawLCD(performance.now());
 
   return {group:g,buttons:btns.map(b=>b.mesh),wheel,lcd,canvas:cv,
-    get near(){ return near; }, setNear, shot, limits, act, grab, drag, release, scroll:wheelIn, key, tip, frame, press, turn, title,
+    get near(){ return near; }, setNear, shot, limits, act, grab, drag, release, scroll:wheelIn, key, tip, frame, press, turn, preset, title, dispose,
     get screen(){ return screen(performance.now()); }, get light(){ return light; },
-    get busy(){ return btns.some(b=>b.press>=0)||wAng!==wAngTo||(light>0&&light<1); },
-    // where a point of the player (its own frame, metres) is on the screen, for tests
+    get busy(){ return btns.some(b=>b.press>=0)||wAng!==wAngTo||(light>0&&light<1)||dispFreq!==station().freq; },
+    // where a point of the radio (its own frame, metres) is on the screen, for tests
     toScreen(x,y,z){ const v=new V3(x,y,z).applyMatrix4(g.matrixWorld).project(c.view()); return {x:(v.x*.5+.5)*innerWidth,y:(-v.y*.5+.5)*innerHeight}; },
-    parts:{btn:BTN_X.map((x,i)=>[x,TOP+.0009,BTN_Z]),wheel:[WX,TOP+WOUT,WZ],lcd:[0,LY,LZ]}};
+    parts:{btn:BTN_X.map((x,i)=>[x,TOP+.0009,BTN_Z]),wheel:[WX,TOP+WOUT,WZ],lcd:[0,LY,LZ],antenna:[ANT_BASE.x,TOP+.05,ANT_BASE.z]}};
 }

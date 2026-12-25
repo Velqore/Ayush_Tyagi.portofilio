@@ -16,13 +16,13 @@
 html.bm-scene,html.bm-scene body{height:100%;margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font-family:var(--display)}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity 1.2s ease}
 #gl.ready{opacity:1}
-/* the home view as a still while the room loads (tex/still.jpg, from tv/stillshot.cjs); the canvas fades in over it */
+/* the home view as a still while the room loads (kashi/still.svg, from tv/stillshot.cjs); the canvas fades in over it */
 #still{position:fixed;inset:0;background:var(--ground) 50% 50%/auto 100% no-repeat;opacity:0;transition:opacity .45s ease;pointer-events:none}
 #still.on{opacity:1}
 /* the VCR's on-screen display while the room loads, on the TV (Felix, 28 Sep 01:47Z, of the loader thread's directions: "i
    like 1 on the tv with the still on"): LOADING over a bar of segments and a percentage (a tape counter until v28, which
    didn't read as progress) play on the TV's glass in the still, as if the VCR were loading the tape, and nothing else covers
-   the room (until 28 Sep: in the middle of the window, on a dark scrim). --k is one pixel of the still (tex/still.jpg,
+   the room (until 28 Sep: in the middle of the window, on a dark scrim). --k is one pixel of the still (kashi/still.svg,
    2560x1066, fitted to the height and centred). Its TV's glass is seen a little from the left and above, so it's no
    rectangle: the screen is a box of 309.3x231.2 at x 1098, y 475.2, drawn onto the glass's corners in perspective (--warp,
    from the loading script, which has the corners). The picture, its type and the glass scale with the screen (container

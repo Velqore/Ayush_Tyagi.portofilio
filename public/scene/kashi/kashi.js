@@ -94,30 +94,26 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
         float flick = .93 + .07 * sin(uT * 1.7 + hash(floor(mu * vec2(320., 160.))) * 40.);
         flick = mix(flick, 1., uReduce);
         c *= mix(1., flick, smoothstep(.50, .90, l));
-        // Round 3: kill the blue-white reflection spots (the glare above the
-        // desk lamp). Blue-dominant bright pixels are pulled well down and
-        // re-warmed to diya colour; warm lights are untouched.
-        float blueDom = smoothstep(-.02, .04, c.b - c.r) * smoothstep(.05, .28, l);
-        c = mix(c, vec3(l) * vec3(.80, .58, .34), blueDom * .96);
-        c *= 1. - blueDom * .58;
-        l = dot(c, vec3(.299, .587, .114));
-        float pale = smoothstep(.25, .70, l) * (1. - smoothstep(.04, .18, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))));
+        // Round 4 texture is already a true night panorama (dark blue sky,
+        // diya rows, dark Ganga) matching the approved mockup, so the old
+        // blue-kill/glare grade is gone — it would destroy the sky. Only a
+        // whisper of glare suppression remains above the desk lamp.
+        float pale = smoothstep(.55, .85, l) * (1. - smoothstep(.04, .18, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))));
         vec2 glareD = (mu - vec2(.36, .60)) / vec2(.15, .17);
         float glare = exp(-dot(glareD, glareD) * 2.2);
-        c *= 1. - pale * (.45 + .45 * glare);
-        c = mix(c, vec3(l) * vec3(.85, .62, .38), pale * glare * .7);
+        c *= 1. - pale * glare * .35;
         // Diya lift: gentle mid-tone raise so ghats/temples/boats/reflections
         // read clearly, without touching the highlight ceiling.
         float mid = smoothstep(.08, .35, l) * (1. - smoothstep(.60, .95, l));
         float warmPix = smoothstep(0., .15, c.r - c.b);
-        c += c * mid * warmPix * .30;
-        c = pow(c, vec3(1.55)); // night gamma: mids sit down, diyas keep their points
+        c += c * mid * warmPix * .18;
+        c = pow(c, vec3(1.12)); // texture is already night-graded; keep it faithful
         // Soft-knee the brightest lamps/reflections: outside stays below
         // the desk lamp and TV. Lamp on: dimmer; lamp off: glows a little.
         float knee = smoothstep(.35, .95, l);
-        c *= 1. - mix(.68, .42, uPhone) * knee;
+        c *= 1. - mix(.34, .20, uPhone) * knee;
         c = mix(c, vec3(1.) - exp(-c * 1.3), .40); // gentle filmic shoulder
-        float exposure = mix(.48, .30, uLamp) + .13 * uPhone;
+        float exposure = mix(1.02, .86, uLamp) + .10 * uPhone;
         // Less-warm grade: near-neutral glass tint, slight desaturation.
         c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, .92);
         c *= vec3(.97, .94, .90) * exposure;
@@ -139,7 +135,7 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
         c = mix(c, vec3(.012, .010, .008), clamp(boats.a, 0., 1.) * .92);
         c += boats.rgb * mix(.75, 1., uPhone);
         // gentle mist over the far bank
-        c = mix(c, vec3(.045, .042, .048), smoothstep(.62, .78, mu.y) * .16);
+        c = mix(c, vec3(.030, .038, .062), smoothstep(.70, .92, mu.y) * .22);
         gl_FragColor = vec4(c, 1.);
       }`,
   });

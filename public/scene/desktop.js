@@ -1,6 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
-const SCENE_V = "?v=20261225r5b"; // bump with index.html: channel modules must not serve stale cache
+const SCENE_V = "?v=20261226r6"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -453,7 +453,7 @@ canvas.addEventListener("webglcontextlost",()=>{ if(MEM.lost) return; MEM.lost=t
   // card have the next tap or key, instead of taking it to let the visitor in with the sound on)
   try{ A.on=false; firstGesture=false; A.ctx?.suspend(); }catch{}
   try{ if(gated){ gated=false; removeEventListener("click",gateClick,true); removeEventListener("keydown",gateKey,true); } }catch{}
-  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg";
+  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r6";
   d.id="lost"; d.setAttribute("role","alert");
   d.style.cssText="position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;font-family:var(--osd);font-size:22px;color:var(--ink);text-align:center;text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000,0 0 9px rgba(0,0,0,.8)";
   d.style.background=`linear-gradient(rgba(7,8,13,.62),rgba(7,8,13,.62)),url("${still}") 50% 50%/auto 100% no-repeat #07080d`;
@@ -534,7 +534,7 @@ function frameFor(page){
   return {tgt,pos:tgt.clone().add(new THREE.Vector3(...f.dir).normalize().multiplyScalar(d))};
 }
 // how close the wheel may bring the camera: never inside the thing the page looks at
-function pageMinDist(page){ if(page==="posts"&&PHONE()) return .2; const an=anchorFor(page); if(!an||!an.box||page==="home") return .3; if(an.minD) return an.minD;
+function pageMinDist(page){ if(page==="posts"&&PHONE()) return .2; if(atPC(page)&&PHONE()) return .22; const an=anchorFor(page); if(!an||!an.box||page==="home") return .3; if(an.minD) return an.minD;
   const sz=an.box.getSize(new THREE.Vector3()); return Math.max(.3,Math.min(.9,Math.hypot(sz.x,sz.z)/2+.15)); }
 // orbit limits apply once a flight lands, so a flight never snaps to a new page's limits halfway
 function pageLimits(){ const az=(PC.zoom?[.35,1.45]:WIN.zoom?[-.5,.5]:!zoomed&&ANCHOR[state.page]?.az)||[-1.3,1.2]; controls.minAzimuthAngle=az[0]; controls.maxAzimuthAngle=az[1]; controls.maxDistance=WIN.zoom?1.1:2.6; controls.minDistance=zoomed?.2:pageMinDist(state.page);
@@ -1473,7 +1473,7 @@ function updateClock(now){
 // type, a hidden textarea holds the focus: phones get their keyboard, and the page's own shortcuts step aside.
 const PC={press:null,mesh:null,mod:null,inst:null,cv:null,tcv:null,tctx:null,tex:null,focused:false,zoom:false,audio:false,used:false,opened:false,lastT:0,fresh:false,hover:false,want:null,wantOpen:null,unkbd:null,glint:{value:1},
   mon:{on:true,t:-1e9,dark:false},btn:null,led:null,ledK:0};
-const PC_W=720, PC_H=400, PC_TW=800, PC_TH=600, PC_MX=.05, PC_MY=.065;
+const PC_W=720, PC_H=400, PC_SS=PHONE()?2:1, PC_TW=800*PC_SS, PC_TH=600*PC_SS, PC_MX=.05, PC_MY=.065; // round 6: phone PC texture 2x supersampled, text same size, just clear
 const pcKbd=document.createElement("textarea");
 pcKbd.setAttribute("aria-label","Type on the old PC"); pcKbd.tabIndex=-1; pcKbd.setAttribute("autocapitalize","off"); pcKbd.setAttribute("autocomplete","off"); pcKbd.spellcheck=false;
 pcKbd.style.cssText="position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;pointer-events:none";
@@ -1602,8 +1602,8 @@ function setupPC(root){
   root.traverse(o=>{ if(!PC.mesh&&o.isMesh&&/^retro_screen/.test(o.name)) PC.mesh=o; });
   if(!PC.mesh) return;
   PC.tcv=document.createElement("canvas"); PC.tcv.width=PC_TW; PC.tcv.height=PC_TH;
-  PC.tctx=PC.tcv.getContext("2d"); PC.tctx.fillStyle="#010302"; PC.tctx.fillRect(0,0,PC_TW,PC_TH);
-  PC.tex=new THREE.CanvasTexture(PC.tcv); PC.tex.colorSpace=THREE.SRGBColorSpace; PC.tex.flipY=false; PC.tex.anisotropy=4;
+  PC.tctx=PC.tcv.getContext("2d"); PC.tctx.imageSmoothingEnabled=false; PC.tctx.fillStyle="#010302"; PC.tctx.fillRect(0,0,PC_TW,PC_TH);
+  PC.tex=new THREE.CanvasTexture(PC.tcv); PC.tex.colorSpace=THREE.SRGBColorSpace; PC.tex.flipY=false; PC.tex.anisotropy=renderer.capabilities.getMaxAnisotropy(); PC.tex.minFilter=THREE.LinearMipmapLinearFilter; PC.tex.magFilter=THREE.LinearFilter;
   PC.mesh.material=noGlints(new THREE.MeshPhysicalMaterial({color:"#070a08",roughness:.16,metalness:0,clearcoat:1,clearcoatRoughness:.05,emissive:"#ffffff",emissiveMap:PC.tex,emissiveIntensity:1.6}),PC.glint,.3);
   PC.mesh.castShadow=false;
   interact.set(PC.mesh,{kind:"pc",label:"USE THE COMPUTER"});   // (a click walks up to it: pcVisit)
@@ -1850,14 +1850,15 @@ function pcFrame(page=state.page){
   const tv=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), a=innerWidth/innerHeight;
   // the glass fills about two thirds of the height, the bezel stays in view, and never nearer than the orbit lets the camera
   // stand once it has landed (pageLimits; a flight or a close-up loosens the limits on the way, so they can't be read here)
-  const d=Math.max(sz.y/2/(tv*.66),Math.hypot(sz.x,sz.z)/2/(tv*a*.8),pageMinDist(page)+.01);
-  if(PRINT.mesh){   // the photo beside the glass stays in the picture: on a narrow screen the view slides toward it, never so far that the glass leaves
+  const ph=PHONE(); // round 6: on phone the glass fills the width so About text is clear (same size, nearer+sharper)
+  const d=Math.max(sz.y/2/(tv*(ph?.82:.66)),Math.hypot(sz.x,sz.z)/2/(tv*a*(ph?.97:.8)),pageMinDist(page)+.01);
+  if(PRINT.mesh&&!ph){   // the photo beside the glass stays in the picture: on a narrow screen the view slides toward it, never so far that the glass leaves
     const r=new THREE.Vector3().crossVectors(PC_DIR,THREE.Object3D.DEFAULT_UP).negate().normalize(), hw=d*tv*a;
     const need=Math.max(...PRINT.corners.map(p=>p.clone().sub(c).dot(r)))+.006-hw, room=hw-Math.hypot(sz.x,sz.z)/2-.004;
     if(need>0) c.addScaledVector(r,Math.min(need,Math.max(0,room))); }
   // the bezel under the glass stays in the picture, clear of the page's buttons along the bottom: the monitor's power button
   // sits 3.5 cm under the glass, and the view drops (3 cm at most) until it is about 120 px above the bottom edge
-  c.y-=Math.min(.03,Math.max(0,sz.y/2+.035-d*tv*(1-240/innerHeight)));
+  c.y-=Math.min(ph?.012:.03,Math.max(0,sz.y/2+.035-d*tv*(1-240/innerHeight)));
   const near={tgt:c,pos:c.clone().addScaledVector(PC_DIR,d)};
   // typing at it (a click on the computer, C): halfway back from this close-up, so the keyboard is in the picture too
   // (pckeys/); About and Online keep the close-up, and so do phones and tablets, whose own keyboard covers that corner
@@ -1965,20 +1966,20 @@ const bloom=new UnrealBloomPass(new THREE.Vector2(bloomW,bloomH),.20,.5,.92); co
 const FINITE=`vec3 finite(vec3 c){ uvec3 e=floatBitsToUint(c)&0x7f800000u; return any(equal(e,uvec3(0x7f800000u)))?vec3(0.):clamp(c,0.,256.); }`;
 bloom.materialHighPassFilter.fragmentShader=FINITE+"\n"+bloom.materialHighPassFilter.fragmentShader.replace(/vec4 texel = texture2D\( tDiffuse, vUv \);/,"$& texel.rgb = finite( texel.rgb );");
 const grade=new ShaderPass({
-  uniforms:{tDiffuse:{value:null},t:{value:0},res:{value:new THREE.Vector2(innerWidth,innerHeight)}},
+  uniforms:{tDiffuse:{value:null},t:{value:0},clean:{value:0},res:{value:new THREE.Vector2(innerWidth,innerHeight)}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float t;uniform vec2 res;varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float t;uniform float clean;uniform vec2 res;varying vec2 vUv;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
   ${FINITE}
   void main(){
     vec2 e=vUv-.5; float r2=dot(e,e);
     vec2 uv=.5+e*(1.-.02*r2);                                    // a little barrel distortion
-    vec2 ca=e*.0011*r2*4.; // round 5: less CA, window stays crisp                                        // lateral chromatic aberration toward the corners
+    vec2 ca=e*.0011*r2*4.*(1.-clean*.9); // round 6: clean PC text on phone // round 5: less CA, window stays crisp                                        // lateral chromatic aberration toward the corners
     vec3 c=finite(vec3(texture2D(tDiffuse,uv+ca).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-ca).b));
     // round 3: room a bit less warm (~25% less orange cast, balanced night, not cold blue)
     float lum=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(lum),c,.87); c*=vec3(.93,.985,1.07);
     c*=1.-r2*.8;
-    float g=h(vUv*res+fract(t)*97.)-.5; c+=g*.0045*(1.-dot(c,vec3(.33))); // round 5: halved grain  // grain, stronger in shadows
+    float g=h(vUv*res+fract(t)*97.)-.5; c+=g*.0045*(1.-clean*.85)*(1.-dot(c,vec3(.33))); // round 5: halved grain  // grain, stronger in shadows
     gl_FragColor=vec4(c,1.);}`
 }); composer.addPass(grade);
 composer.addPass(new OutputPass());
@@ -3415,7 +3416,7 @@ function frame(now){
   if(coffee) coffee.frame(dt,T);   // the coffee: its level while a sip goes down, its surface after, the steam
   if(clock) clock.frame(dt);   // the wall clock: a tick on each step of its second hand, and its battery coming out or going in
   // focus follows what the camera looks at
-  grade.uniforms.t.value=T;
+  grade.uniforms.t.value=T; grade.uniforms.clean.value=(PHONE()&&PC.zoom)?1:0; bloom.strength=(PHONE()&&PC.zoom)?.06:.20;
   if(shadowsDirty>0&&!phoneShadowSkip()){ renderer.shadowMap.needsUpdate=true; shadowsDirty--; }
   updateClock(clock?clock.now(Date.now()):Date.now()); stepPC(now); cycWatch(dt); musicDuck(now);
   if(homeOn&&!(homeOnTV()&&state.power)) homePause();

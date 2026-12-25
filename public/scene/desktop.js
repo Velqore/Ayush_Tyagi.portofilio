@@ -1,6 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
-const SCENE_V = "?v=20261225r4"; // bump with index.html: channel modules must not serve stale cache
+const SCENE_V = "?v=20261225r5"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -1973,12 +1973,12 @@ const grade=new ShaderPass({
   void main(){
     vec2 e=vUv-.5; float r2=dot(e,e);
     vec2 uv=.5+e*(1.-.02*r2);                                    // a little barrel distortion
-    vec2 ca=e*.002*r2*4.;                                        // lateral chromatic aberration toward the corners
+    vec2 ca=e*.0011*r2*4.; // round 5: less CA, window stays crisp                                        // lateral chromatic aberration toward the corners
     vec3 c=finite(vec3(texture2D(tDiffuse,uv+ca).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-ca).b));
     // round 3: room a bit less warm (~25% less orange cast, balanced night, not cold blue)
     float lum=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(lum),c,.87); c*=vec3(.93,.985,1.07);
     c*=1.-r2*.8;
-    float g=h(vUv*res+fract(t)*97.)-.5; c+=g*.009*(1.-dot(c,vec3(.33)));  // grain, stronger in shadows
+    float g=h(vUv*res+fract(t)*97.)-.5; c+=g*.0045*(1.-dot(c,vec3(.33))); // round 5: halved grain  // grain, stronger in shadows
     gl_FragColor=vec4(c,1.);}`
 }); composer.addPass(grade);
 composer.addPass(new OutputPass());

@@ -40,8 +40,11 @@
 // Constants / defaults
 // ---------------------------------------------------------------------------
 
-const KASHI_W = 1280;
-const KASHI_H = 640;
+// Round 5 sharpness: full texture resolution on desktop (2560x1280),
+// 1600x800 on phone. The old 1280x640 canvas downscaled the texture and
+// made the window soft/grainy at zoom.
+const KASHI_W = (typeof window !== 'undefined' && window.innerWidth < 760) ? 1600 : 2560;
+const KASHI_H = KASHI_W / 2;
 const CURTAIN_W = 512;
 const CURTAIN_H = 512;
 

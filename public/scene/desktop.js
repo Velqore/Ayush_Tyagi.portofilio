@@ -523,7 +523,10 @@ function frameFor(page){
     const d=Math.max(.28,an.fit*Math.max(rh/tvv,rw/th)+Math.hypot(sz.x,sz.z)*.5);
     return {tgt:c,pos:c.clone().add(new THREE.Vector3(...an.dir).normalize().multiplyScalar(d))};
   }
-  const f=page==="home"?FRAMES.home:page==="work"?FRAMES.work:FRAMES.panel;
+  // Phone home (round 2): frame higher and closer so the Kashi window fills the
+  // upper half of the portrait view instead of shrinking behind desk/floor.
+  const f=page==="home"&&mobile()?{t:[0.02,1.24,0.0],dir:[-0.07,0.05,1],d:1.32}
+    :page==="home"?FRAMES.home:page==="work"?FRAMES.work:FRAMES.panel;
   const tgt=new THREE.Vector3(...f.t);
   const d=f.d*Math.max(1,Math.tan(THREE.MathUtils.degToRad(FOV/2))*1.3/(tv*Math.max(.4,usable)));   // keep the width a 32° lens shows at 1.3:1
   return {tgt,pos:tgt.clone().add(new THREE.Vector3(...f.dir).normalize().multiplyScalar(d))};
@@ -1129,6 +1132,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
   });
   root.traverse(o=>{
     if(/^(magnifying_glass|cigarette_pack|vintage_lighter)/.test(o.name)) o.visible=false;
+    if(/^city_/.test(o.name)) o.visible=false;   // external room geometry still carries Berlin city meshes: never show them, any viewport
     if(o.name==="t_tapetron"||o.name==="wordmark") o.visible=false;
   });
   marks.forEach(([o,i])=>knobs[i]&&knobs[i].attach(o));
@@ -2362,11 +2366,11 @@ function motor(sec=1.2){
 // volume (Felix, 26 Sep 03:03Z). It plays in the room, not through the TV's speaker, each song looping on its own seamless loop
 // points, and it ducks under a tape: a little while one plays, more while it speaks (the TV's program bus loud, with a hold
 // between words), and comes back up between lines.
-const MUSIC_LEVEL=.42;   // the music's level at the player's middle volume step
+const MUSIC_LEVEL=.78; // round 2: stations were inaudible at .42 under the room   // the music's level at the player's middle volume step
 let duckK=1, loudT=-1e9;
 function musicBus(){
   if(!A.ctx) return null; const ctx=A.ctx;
-  if(!A.music){ A.music=ctx.createGain(); A.music.gain.value=MUSIC_LEVEL*music.gain(); A.musicDuck=ctx.createGain(); A.music.connect(A.musicDuck).connect(A.master);
+  if(!A.music){ A.music=ctx.createGain(); A.music.gain.value=MUSIC_LEVEL*music.gain(); A.musicDuck=ctx.createGain(); A.music.connect(A.musicDuck); A.musicTap=ctx.createAnalyser(); A.musicTap.fftSize=2048; A.musicDuck.connect(A.musicTap); A.musicTap.connect(A.master);
     A.progTap=ctx.createAnalyser(); A.progTap.fftSize=1024; A.tapBuf=new Float32Array(1024); const z=ctx.createGain(); z.gain.value=0;
     A.prog.connect(A.progTap); A.progTap.connect(z).connect(A.master); }   // (kept in the graph, so every browser runs it)
   return A.music; }
@@ -2386,7 +2390,7 @@ function cdClaim(how="play"){
     if(state.tapeState==="playing"){ state.tapeState="stopped"; motor(.5); chPause(true); refreshWork(); drawVFD(); }
     music.yieldTo(false); return; }
   if(how!=="play"&&music.mode!=="play") return;
-  if(!filmMusic||!homeOnTV()) return;
+  if(!filmMusic||!homeOnTV()){ music.yieldTo(false,.12); return; }
   filmMusic=false; filmMusT=-1e9; cdTook=true; try{ homeInst?.setMusic?.(false); }catch(e){}
   music.yieldTo(false,.12); }
 // ■ on the CD player after it took the music: the film has its own back (unless OPTIONS switched it off), and the CD holds for
@@ -2409,7 +2413,7 @@ function musicDuck(now){
   const ad=tvPage()==="work"&&state.tapeState==="playing"&&!!chInst&&chIdx===state.tape&&!!channels[chIdx]?.musicTitle&&!!state.power&&state.volume>0;
   if(ad&&chInst.music) adMusT=now;
   adHold=ad&&(now-adMusT<800||now-chT0<7000);
-  music.yieldTo(adHold||cycHold(now)||tv&&(now-filmMusT<800||(homeInst?now-homeStartT<(filmMusT<homeStartT?FILM_WAIT:4000):now-userT<HOME_DELAY+FILM_WAIT)));
+  music.yieldTo(!cdTook&&(adHold||cycHold(now))||tv&&(now-filmMusT<800||(homeInst?now-homeStartT<(filmMusT<homeStartT?FILM_WAIT:4000):now-userT<HOME_DELAY+FILM_WAIT)));
   if(!A.musicDuck||!A.on) return;
   const tape=((tvPage()==="work"&&state.tapeState==="playing"&&!!chInst&&!chPaused)||(homeOnTV()&&homeOn))&&!!state.power&&state.volume>0;
   if(tape){ A.progTap.getFloatTimeDomainData(A.tapBuf); let e=0; for(let i=0;i<A.tapBuf.length;i++) e+=A.tapBuf[i]*A.tapBuf[i];
@@ -3031,7 +3035,10 @@ function winFocus(){ if(PC.zoom) pcExit(); cdAt(false); winAt(true); setZoomed(t
 // At the CD player (cdplayer/cdplayer.js): the camera looks down at it from its front right, its buttons and wheel work, the LCD
 // lights up, and Esc, Z, the round button or a click beside it goes back to the desk.
 function cdAt(v){ if(!cd||cd.near===v) return; cd.setNear(v); if(!v) cdLeft=true; document.body.classList.toggle("cdz",v); setHint(); unzoomLabel(); live(v?"The radio: "+cd.title():""); }
-function cdFocus(){ if(!cd) return; if(PC.zoom) pcExit(); if(WIN.zoom) winAt(false); cdAt(true); setZoomed(true); flyTo(cd.shot()); }
+function cdFocus(){ if(!cd) return; if(PC.zoom) pcExit(); if(WIN.zoom) winAt(false); cdAt(true); setZoomed(true); flyTo(cd.shot());
+  // Round 2: going to the radio is an explicit play action — claim the music from the TV film,
+  // turn sound on and start the station (previously it only flew the camera, so it seemed silent).
+  gesture(); if(!A.on) setSound(true); cdClaim("play"); music.yieldTo(false,.12); if(music.mode!=="play") music.play(); else music.start(); }
 // The close-up looks down more steeply and stands nearer than any other view, outside looseLimits: a flight there or back
 // widens the orbit's limits to take in both its ends, or the controls would pin the camera to them on the way and it would
 // jump at the end (or, leaving, at the start).
@@ -3345,7 +3352,7 @@ function frame(now){
   // at the glass the streaks outside would crowd the view and hide the drops: they thin out while you look out
   rainK+=((WIN.zoom?.4:1)-rainK)*Math.min(1,dt*1.5);
   const rm=city.rain?.mesh?.material; if(rm){ const u=rm.uniforms?.uOpacity, b=rm.userData.base??=(u?u.value:rm.opacity); if(u) u.value=b*rainK; else rm.opacity=b*rainK; }
-  city.update(T,dt);
+  city.update(T,dt,DESK.k,mobile()?1:0); // outside adapts to desk lamp; phones get a lift so the ghats read
   // window curtains: slow breeze sway, eased sine, tiny amplitude (frozen if reduced motion)
   if(!reduce) for(let i=0;i<curtainMeshes.length;i++){ const o=curtainMeshes[i],h=o.userData.curtainHome;
     if(h) o.rotation.z=h.z+Math.sin(T*.45+i*1.7)*.006+Math.sin(T*.13+i)*.004; }
@@ -3398,7 +3405,7 @@ function frame(now){
 requestAnimationFrame(frame);
 window.__scene={gesture,get cycle(){ return CYC; },cycNext,cycOff,cycLen,get userT(){ return userT; },get coffee(){ return coffee; },get clock(){ return clock; },MON,tvButton,DESK,setDesk,deskMaps,FLOOR,setFloor,scene,get city(){ return city; },get kashi(){ return city; },camera,view,OBST,LAMP,FADES,keepInRoom,controls,renderer,state,go,chooseTape,setPower,ANCHOR,frameFor,DBG,setDebug,THREE,chCanvas,chPause,chStart,chStop,channels,CH_IDS,tapeGroups,PC,pcFocus,pcBlur,pcExit,pcFrame,pcMonitor,pcMonFrame,pcUnit,flyVia,get fly(){ return fly; },get pull(){ return pull; },openPost,get ttx(){ return {sub:postSub,hover:ttxHover,focus:ttxFocus}; },get home(){ return {mod:!!homeMod,inst:!!homeInst,on:homeOn,key:homeKey,t:homeT,snd:homeSnd,clock:homeInst?.clock??null,reveal:revealT,start:homeStartT,delay:HOME_DELAY,carry:homeCarry}; },signal:src,
   get rain(){ return {weather:null,gain:0,base:0,den:null}; },
-  get music(){ return {on:!!A.on,...music.state(),t:A.ctx?.currentTime??0}; },musicEngine:music,get filmMusic(){ return {want:filmMusic,took:cdTook,sounds:!!homeInst?.music}; },get cd(){ return cd; },get vcr(){ return vcr; },cdFocus,cdParts,
+  get music(){ let rms=0; if(A.musicTap){ const b=new Float32Array(A.musicTap.fftSize); A.musicTap.getFloatTimeDomainData(b); rms=Math.sqrt(b.reduce((a,v)=>a+v*v,0)/b.length); } return {on:!!A.on,...music.state(),t:A.ctx?.currentTime??0,rms,busGain:A.music?.gain.value??0,masterGain:A.master?.gain.value??0,ctxState:A.ctx?.state}; },musicEngine:music,get filmMusic(){ return {want:filmMusic,took:cdTook,sounds:!!homeInst?.music}; },get cd(){ return cd; },get vcr(){ return vcr; },cdFocus,cdParts,
   settle(){ if(fly){ controls.target.copy(fly.toT); camera.position.copy(fly.toP); const land=fly.land; fly=null; pageLimits(); land?.(); } },get entry(){ return ENTRY; },entryGo,lensFov,tvZoomFrame,pageMinDist,anchorFor,act,pick,occluders,interact,resumeTape,openSheet,closeSheet,refreshWork,get queue(){ return queue; },get tapeAnim(){ return tapeAnim; },get chIdx(){ return chIdx; },get chPaused(){ return chPaused; },get zoomed(){ return zoomed; },get pickUV(){ return pickUV; },get chInst(){ return chInst; },get notepad(){ return notepad; },get calc(){ return calc; },get pckeys(){ return pckeys; },get credits(){ return credits; },showCredits,credClick,workCard,padClick,get workHidden(){ return workHidden; },get tv(){ return {page:tvPage(),prog:tvProg(),pc:pcTV}; },pcVisit,pcOptions,settings:PC_SETTINGS,get raster(){ return {fill:rasterFill,fx:MONK.fx,fy:MONK.fy}; }};
 window.__touchHooks={PHONE,TAPES,EXP,EDU,JOBS,interact,pick,go,chooseTape,pcVisit,pcExit,workCard,padUp,atPC,canvas,controls,camera,tip,PC,state,gesture,
   get view(){ return view; },get notepad(){ return notepad; },get workHidden(){ return workHidden; },get zoomed(){ return zoomed; },get fly(){ return fly; },

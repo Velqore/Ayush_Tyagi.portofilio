@@ -153,7 +153,8 @@ function postLink(p){
 const state = { page:"home", sheet:null, power:1, powerT:-1e9, glitch:0, pendingPage:null, tape:-1, tapeState:"none", tracking:.15, volume:.5, chroma:.85, volShow:0, osd:"" };
 
 // ======================================================================= the signal: 2D canvas painted per page
-const SRC_W=2048, SRC_H=1536, K=SRC_W/960; // 2x TV canvas: text stays sharp on the tube, laptop and phone
+const IS_PHONE_SRC=matchMedia("(hover: none) and (pointer: coarse)").matches&&Math.min(innerWidth,innerHeight)<540;
+const SRC_W=IS_PHONE_SRC?1536:2048, SRC_H=SRC_W*3/4, K=SRC_W/960; // 2x TV canvas (1.5x on phones: less GPU memory, still sharp at phone zoom)
 const src=document.createElement("canvas"); src.width=SRC_W; src.height=SRC_H;
 const sx=src.getContext("2d");
 function rng(seed){return()=>((seed=Math.imul(seed^seed>>>15,seed|1)+0x6D2B79F5|0,((seed^seed>>>7)>>>0)/4294967296))}
@@ -328,7 +329,7 @@ function homeFrame(t){
 }
 const PAINT = {
   home(t){ if(homeOnTV()&&homeFrame(t)){ rasterFill=!!homeMod?.fill; sx.setTransform(K,0,0,K,0,0); if(!CYC.tv&&t-Math.max(pageT,homeStartT)<2500){ osd("▶ PLAY",60,82); osd("CH 00",900,82,"right"); } return homeAvg; }
-    const s=stipple("home",{bg:"#15206b",ink:"#82e9ff",big:["AYUSH","TYAGI"],sub:"CYBER FORENSICS & SOFTWARE · CH 00"}); sx.drawImage(s,0,0); sx.setTransform(K,0,0,K,0,0); orbits(s.ink,t);
+    const s=stipple("home",{bg:"#1d130b",ink:"#e8a94e",big:["AYUSH","TYAGI"],sub:"CYBER FORENSICS & SOFTWARE · CH 00"}); sx.drawImage(s,0,0); sx.setTransform(K,0,0,K,0,0); orbits(s.ink,t);
     if(userT<Infinity||t-revealT<HOME_DELAY) osd("▶ PLAY",60,82); else if(reduce||Math.floor(t/600)%2===0) osd("PRESS PLAY",60,82);   // the film waits for a click or a key
     osd("CH 00",900,82,"right"); return s.avg; },
   work(t){
@@ -624,7 +625,7 @@ const PROBE=[.1,1.35,1.55], ROOM_BOX=[[-1.6,0,-.42],[2.8,3.2,2.6]];
 {
   const pm=new THREE.PMREMGenerator(renderer); const es=new THREE.Scene(); es.background=new THREE.Color("#0c0b10");
   const room=new THREE.Mesh(new THREE.BoxGeometry(6,4,6),new THREE.MeshBasicMaterial({color:"#1a1519",side:THREE.BackSide})); room.position.y=1.2; es.add(room);
-  const win=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.8),new THREE.MeshBasicMaterial({color:new THREE.Color("#2d3f78").multiplyScalar(2.2)}));win.position.set(0,1.7,-2.9);es.add(win);
+  const win=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.8),new THREE.MeshBasicMaterial({color:new THREE.Color("#4a4a58").multiplyScalar(1.7)}));win.position.set(0,1.7,-2.9);es.add(win);
   const lamp=new THREE.Mesh(new THREE.SphereGeometry(.25),new THREE.MeshBasicMaterial({color:new THREE.Color("#ffb46a").multiplyScalar(9)}));lamp.position.set(-1.2,1.4,.3);es.add(lamp);
   const first=pm.fromScene(es,0.03); scene.environment=first.texture; scene.environmentIntensity=.55;
   // swap in a Cycles panorama of the lit room once it arrives, so glass, varnish and metal reflect the real room
@@ -723,12 +724,12 @@ const fill=new THREE.PointLight("#ffcf9a",.3,4,1.5); fill.position.set(-.7,1.35,
 const moon=new THREE.DirectionalLight("#8aa2e6",0.5);
 moon.position.set(1.8,4.2,-5); moon.target.position.set(0,.8,0); scene.add(moon,moon.target);
 moon.castShadow=true; moon.shadow.mapSize.set(2048,2048); Object.assign(moon.shadow.camera,{left:-1.6,right:1.6,top:1.6,bottom:-1.6,near:1,far:12}); moon.shadow.bias=-.0006; moon.shadow.normalBias=.02; moon.shadow.radius=3;
-const lampSpot=new THREE.SpotLight("#ffb56b",3.4,3,1.0,.7,1.6);
+const lampSpot=new THREE.SpotLight("#ffc98f",3.4,3,1.0,.7,1.6);
 lampSpot.position.set(-.42,1.1,-.1); lampSpot.target.position.set(-.1,.76,.1); scene.add(lampSpot,lampSpot.target);
 lampSpot.castShadow=true; lampSpot.shadow.mapSize.set(2048,2048); lampSpot.shadow.bias=-.0005; lampSpot.shadow.normalBias=.01; lampSpot.shadow.radius=6;
-const lampFill=new THREE.PointLight("#ff9f5a",.5,3.5,1.6); lampFill.position.set(-.42,1.2,-.05); scene.add(lampFill);
-const floorLamp=new THREE.PointLight("#ffb46e",1.6,6,1.4); floorLamp.position.set(...FLOOR_P); scene.add(floorLamp);
-const tvLight=new THREE.RectAreaLight("#6d7cff",6,.29,.22); tvLight.position.set(0,1.064,.2); tvLight.lookAt(0,1.0,3); scene.add(tvLight);
+const lampFill=new THREE.PointLight("#ffb37e",.5,3.5,1.6); lampFill.position.set(-.42,1.2,-.05); scene.add(lampFill);
+const floorLamp=new THREE.PointLight("#ffca92",1.6,6,1.4); floorLamp.position.set(...FLOOR_P); scene.add(floorLamp);
+const tvLight=new THREE.RectAreaLight("#e8a94e",6,.29,.22); tvLight.position.set(0,1.064,.2); tvLight.lookAt(0,1.0,3); scene.add(tvLight); // warm TV glow matching the Kashi broadcast screen
 
 // ======================================================================= textures
 // the coffee's top (planar UVs, 0..1 across the cup): near-black brown, warming to a thin crema line at the glaze
@@ -915,7 +916,23 @@ const texL=new THREE.TextureLoader();
 const bakeIns=new Set(); let CLOCK_FIX=null;
 function bakeIn(t){ bakeIns.add(t); clockBake(t); }
 function btex(url,srgb){ const t=texL.load(url,bakeIn); t.channel=1; t.flipY=false; t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace; t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; return t; }
-const bakeReady=fetch(SCENE_BASE+"bake/bake.json").then(r=>r.json()).then(j=>{
+// Scene assets live on an external host; on phones a single dropped request
+// used to kill the whole scene ("Couldn't load the scene."). Retry each
+// fetch a few times with backoff, bypassing cache on later attempts so a
+// stale/partial cached response cannot poison every retry.
+async function fetchRetry(u,parse){
+  let err;
+  for(let i=0;i<4;i++){
+    try{
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),60000);
+      const r=await fetch(u,{signal:ctl.signal,...(i?{cache:"reload"}:{})}).finally(()=>clearTimeout(to));
+      if(!r.ok) throw new Error(u+" "+r.status);
+      return await parse(r);
+    }catch(e){ err=e; if(i<3) await new Promise(res=>setTimeout(res,700*(i+1)*(i+1))); }
+  }
+  throw err;
+}
+const bakeReady=fetchRetry(SCENE_BASE+"bake/bake.json",r=>r.json()).then(j=>{
   for(const [k,v] of Object.entries(j)){ BAKE[k]={sA:v.A,sB:v.B,sD:v.D,g:v.g||2.2,A:btex(`${SCENE_BASE}bake/${k}_irrA.jpg`),B:btex(`${SCENE_BASE}bake/${k}_irrB.jpg`),albedo:k.startsWith("props")?null:btex(`${SCENE_BASE}bake/${k}_albedo.jpg`,true)};
     BAKE[k].uD={value:BAKE[k].A}; BAKE[k].usD={value:v.A}; }
 });
@@ -1023,9 +1040,9 @@ function shadeMat(o){
 let holdDraw=false, holdT=0;
 function osdPaint(n){ const p=window.__osdStep?.(n); return p&&typeof p.then==="function"?p:Promise.resolve(); }
 function loadScene(onLoad,onErr){
-  const get=u=>fetch(u).then(r=>{ if(!r.ok) throw new Error(u+" "+r.status); return r.json(); });
+  const get=u=>fetchRetry(u,r=>r.json());
   // (the geometry's parts are read as they stream in, for the loading display's count)
-  const stream=u=>fetch(u).then(async r=>{ if(!r.ok) throw new Error(u+" "+r.status); const feed=window.__osdFeed; if(!feed||!r.body) return r.json();
+  const stream=u=>fetchRetry(u,async r=>{ const feed=window.__osdFeed; if(!feed||!r.body) return r.json();
     const rd=r.body.getReader(), got=[]; for(;;){ const {done,value}=await rd.read(); if(done) break; got.push(value); feed(value.length); }
     return JSON.parse(await new Blob(got).text()); });
   // the glTF JSON and its geometry (base64 in a few JSON parts) are stitched into a GLB and parsed from memory
@@ -1046,7 +1063,15 @@ function expandQuantized(root){
     g.computeBoundingBox(); g.computeBoundingSphere(); });
 }
 // the room is built once the loading display has drawn the scene's parse (osdPaint)
-const sceneErr=e=>{ still?.remove(); $("#err").hidden=false; $("#err").textContent="Couldn't load the scene."; console.error(e); };
+const sceneErr=e=>{ still?.remove(); const errEl=$("#err"); errEl.hidden=false;
+  errEl.innerHTML="<div><p style=\"margin:0 0 14px\">Couldn't load the scene.</p>"
+    +"<p style=\"margin:0 0 20px;font-size:17px;opacity:.85\">Check your connection, then try again — or open the resume directly.</p>"
+    +"<p style=\"margin:0 0 20px;font-size:13px;opacity:.55;word-break:break-all\">"+String(e&&e.message||e).slice(0,160).replace(/</g,"&lt;")+"</p>"
+    +"<button class=\"sound\" id=\"err-retry\" style=\"margin-right:10px\">RETRY</button>"
+    +"<a class=\"sound\" href=\"/resume.pdf\" style=\"text-decoration:none\">RESUME PDF</a></div>";
+  errEl.querySelector("#err-retry").onclick=()=>{
+    const u=new URL(location.href); u.searchParams.set("retry",Date.now().toString(36)); location.href=u.href; };
+  console.error(e); };
 loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
   const root=gltf.scene; gltf.parser=null; expandQuantized(root); winUV(THREE,root,BAKE); scene.add(root);
   // an object with several materials arrives as a Group of meshes called mesh_N; name them after the object
@@ -1112,7 +1137,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
     if(mname==="ir"){ remoteIR=o; o.material=ownMaterial(o.material); }
     if(mname==="window_glass"){
       o.castShadow=false; o.receiveShadow=false;
-      o.material=new THREE.MeshPhysicalMaterial({color:"#dfe6ff",transparent:true,opacity:.04,roughness:.02,depthWrite:false});
+      o.material=new THREE.MeshPhysicalMaterial({color:"#e8e0d0",transparent:true,opacity:.03,roughness:.08,depthWrite:false,envMapIntensity:.12}); // round 3: glass must not reflect blue panorama lights over the Kashi view
       o.renderOrder=5; noDepth.push(o);
       if(n.startsWith("win_in")) interact.set(o,{kind:"window",label:"LOOK OUTSIDE"});
     }
@@ -1931,7 +1956,7 @@ const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(innerWidt
 composer.addPass(new RenderPass(scene,view));
 const bloomW=isMobileDev?Math.min(innerWidth/2,256):innerWidth/2;
 const bloomH=isMobileDev?Math.min(innerHeight/2,256):innerHeight/2;
-const bloom=new UnrealBloomPass(new THREE.Vector2(bloomW,bloomH),.28,.5,.88); composer.addPass(bloom);
+const bloom=new UnrealBloomPass(new THREE.Vector2(bloomW,bloomH),.20,.5,.92); composer.addPass(bloom);
 // One pixel that is not a number (some GPU dividing by zero in some shader) is black, and the bloom's blurs would spread it
 // into a stepped black box over half the screen, as on a big Mac screen with the view turned right. The bloom reads the room
 // through this sieve, and the grade passes such a pixel on as black: one dark pixel, no box. It tests the exponent bits,
@@ -1949,6 +1974,8 @@ const grade=new ShaderPass({
     vec2 uv=.5+e*(1.-.02*r2);                                    // a little barrel distortion
     vec2 ca=e*.002*r2*4.;                                        // lateral chromatic aberration toward the corners
     vec3 c=finite(vec3(texture2D(tDiffuse,uv+ca).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-ca).b));
+    // round 3: room a bit less warm (~25% less orange cast, balanced night, not cold blue)
+    float lum=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(lum),c,.87); c*=vec3(.93,.985,1.07);
     c*=1.-r2*.8;
     float g=h(vUv*res+fract(t)*97.)-.5; c+=g*.009*(1.-dot(c,vec3(.33)));  // grain, stronger in shadows
     gl_FragColor=vec4(c,1.);}`
@@ -3309,7 +3336,7 @@ function frame(now){
   // frame is drawn only once the GPU has finished the one before.
   if(preFence&&!revealNext){ if(glc.getSyncParameter(preFence,glc.SYNC_STATUS)===glc.UNSIGNALED) return; glc.deleteSync(preFence); preFence=null; }
   lastDraw=now;
-  const raw=now-last, dt=Math.min(64,raw)/1000; last=now; const T=now/1000;
+  const raw=now-last, dt=Math.max(0,Math.min(64,raw))/1000; last=now; const T=now/1000; // dt clamped both ways: a backwards rAF timestamp must never grow the glitch
   gfxTick(now,raw,busy,n*refreshMs);   // the TV's glow on phones, Graphics: Auto, the frame-rate line (perf/phone)
 
   // keep it smooth on slower machines: step the resolution down if frames drag (late means past two 60 Hz refreshes at 60 a
@@ -3323,7 +3350,7 @@ function frame(now){
   let ox=1,oy=1,dr=0;
   if(state.power){ ox=Math.min(1,pt/.12); oy=pt<.12?.004:Math.min(1,Math.pow((pt-.12)/.35,.7)); }
   else { oy=Math.max(.004,1-pt/.14); ox=pt<.14?1:0; if(pt>.14&&pt<.26) ox=Math.max(0,1-(pt-.14)/.12); dr=pt<.26?0:Math.max(0,.05*(1-(pt-.26)/1.3)); }
-  const U=vhsMat.uniforms; U.t.value=T; U.g.value=reduce?Math.min(state.glitch,.3):state.glitch; U.trk.value=state.tracking*.7; U.sat.value=state.chroma*1.15;
+  const U=vhsMat.uniforms; U.t.value=T; U.g.value=Math.min(state.glitch,reduce?.3:1); U.trk.value=state.tracking*.7; U.sat.value=state.chroma*1.15;
   U.openX.value=ox; U.openY.value=oy; U.dotR.value=dr;
   { const videoTape=state.page==="work"&&state.tapeState==="playing"&&chInst&&channels[chIdx]?.fill;
     const target=videoTape?0:1; cleanK+=(target-cleanK)*(reduce?1:Math.min(1,dt*6)); U.clean.value=cleanK; }

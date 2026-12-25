@@ -4,7 +4,7 @@
 // Motion is slow and eased by construction: diya/lamp flicker is a gentle
 // amplitude wobble, the Ganga reflection shimmer comes from the curtainsjs
 // ripple pass (curtains-fx.js), and three lantern boats drift slowly across
-// the river (shader silhouettes with bobbing, roll and lantern reflections).
+// the river (photographic cutouts from the approved mockup, bobbing/rolling).
 // prefers-reduced-motion freezes all of it (boats hold still, in view).
 //
 // Round 3 light balance (approved mockup, 25 Dec 2026): the harsh blue-white
@@ -16,6 +16,7 @@
 import { cylinderGeometry, placeCylinder } from "../city/lib/common.js";
 import { KASHI_TEXTURE_DATA_URI } from "./kashi-texture.js";
 import { createCurtainsFX } from "./curtains-fx.js";
+import { BOAT_MAIN_DATA_URI, BOAT_SMALL_DATA_URI } from "./boat-sprites.js";
 
 export const KASHI_ASPECT = 2.0; // width / height of kashi-texture.js image
 
@@ -29,6 +30,8 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
     uReduce: { value: reducedMotion ? 1 : 0 },
     uLamp: { value: 1 }, // desk lamp 0..1: outside sits below inside light
     uPhone: { value: 0 }, // portrait phone: outside lifted so ghats read on small screens
+    mapBoatMain: { value: null },
+    mapBoatSmall: { value: null },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: true,
@@ -37,51 +40,113 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
       precision highp float;
       varying vec3 vP;
       uniform sampler2D map;
+      uniform sampler2D mapBoatMain;
+      uniform sampler2D mapBoatSmall;
       uniform float uT, uPhoto, uPan, uBH, uReduce, uLamp, uPhone;
       float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      // smooth value noise: foam/reflection breakup without blocky cells
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x),
+                   mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+      }
 
-      // One lantern boat: dark hull with raised bow/stern, canopy, mast,
-      // two seated figures, warm lantern + rippling reflection below.
-      // mu: texture space; cx/cy centre; s size (mu.y units); phase bob offset.
-      // Returns rgb to ADD for lantern/reflection; silhouette darkening is
-      // applied through the alpha channel of the returned vec4.
-      vec4 boat(vec2 mu, float cx, float cy, float s, float phase, float fade){
-        float bob = sin(uT * .55 + phase) * .0035 + sin(uT * .23 + phase * 1.7) * .002;
-        bob *= 1. - uReduce;
-        vec2 p = vec2((mu.x - cx) * 2., mu.y - cy - bob) / s;
-        // gentle roll around the waterline
-        float roll = sin(uT * .42 + phase) * .028 * (1. - uReduce);
+      // Round 5: photographic boat cutouts from Ayush's approved boats
+      // mockup (canopy boat + rowing boat, bow-left, boatman + oar +
+      // lanterns), composited over the Ganga with a rippling flipped
+      // reflection, lantern streak and wake. cx centre (mu.x), wy
+      // waterline (mu.y), w width (mu.x); sprite aspect ~3.4, waterline
+      // sits at v=0.12 of the trimmed sprite.
+      vec3 spriteBoat(vec3 c, sampler2D tex, vec2 mu, float cx, float wy, float w, float phase, float fade){
+        float h = w * 2. / 3.42;
+        float bob = (sin(uT * .55 + phase) * .0017 + sin(uT * .23 + phase * 1.7) * .0010) * (1. - uReduce);
+        vec2 p = vec2((mu.x - cx) * 2., mu.y - wy - bob);
+        float roll = sin(uT * .42 + phase) * .022 * (1. - uReduce);
         float cr = cos(roll), sr = sin(roll);
-        p = mat2(cr, -sr, sr, cr) * p;
-        float ax = abs(p.x);
-        // hull: keel curve below, gunwale rising at bow/stern
-        float keel = -.14 + .16 * ax * ax;
-        float gun = .06 + .15 * smoothstep(.55, 1., ax);
-        float hull = step(ax, 1.) * smoothstep(keel - .03, keel + .02, p.y)
-                   * (1. - smoothstep(gun - .02, gun + .03, p.y));
-        // canopy over the middle seats
-        vec2 cp = (p - vec2(-.08, .26)) / vec2(.42, .13);
-        float canopy = (1. - smoothstep(.85, 1., length(cp))) * smoothstep(.10, .16, p.y);
-        // mast + seated figures (heads)
-        float mast = step(abs(p.x - .34), .022) * smoothstep(.05, .10, p.y) * (1. - smoothstep(.52, .58, p.y));
-        float head1 = 1. - smoothstep(.075, .10, length(p - vec2(-.52, .20)));
-        float head2 = 1. - smoothstep(.075, .10, length(p - vec2(.58, .22)));
-        float sil = clamp(max(max(hull, canopy), max(mast, max(head1, head2))), 0., 1.) * fade;
-        // lantern at the bow: warm core + halo
-        vec2 lp = p - vec2(.88, .30);
-        float core = exp(-dot(lp, lp) * 230.);
-        float halo = exp(-dot(lp, lp) * 42.) * .16;
-        vec3 add = vec3(1., .62, .26) * (core * .8 + halo) * fade;
-        add += vec3(1., .66, .32) * hull * smoothstep(gun - .07, gun, p.y) * .20 * fade; // lantern rim on gunwale
-        // lantern reflection: rippling streak below the waterline,
-        // wobbling sideways like the curtainsjs Ganga ripple
-        float below = (1. - smoothstep(-.10, .02, p.y)) * smoothstep(-1.15, -.55, p.y);
-        float wob = sin(p.y * 22. - uT * 1.4 * (1. - uReduce) + phase) * .05;
-        float streak = exp(-pow((p.x - .88 + wob) * 5.5, 2.)) * below;
-        add += vec3(1., .58, .24) * streak * .30 * fade;
-        // hull reflection: soft dark smudge under the boat
-        float hrefl = step(ax, .95) * (1. - smoothstep(-.20, -.10, p.y)) * smoothstep(-.62, -.30, p.y) * .35 * fade;
-        return vec4(add, clamp(sil + hrefl, 0., 1.));
+        vec2 rp = mat2(cr, -sr, sr, cr) * p;
+        vec2 buv = vec2(rp.x / (w * 2.) + .5, rp.y / h + .235); // sunk: hull bottom below surface
+        if (buv.x > 0. && buv.x < 1. && buv.y > 0. && buv.y < 1.) {
+          vec4 b = texture2D(tex, buv);
+          // sit in the calm approved exposure: a touch desaturated/dim
+          vec3 bc = mix(vec3(dot(b.rgb, vec3(.299, .587, .114))), b.rgb, .94) * .96;
+          // waterline cut: hull below the surface (ly < -0.14h) fades and
+          // darkens into the water — the boat sits IN the Ganga, not on it
+          float sub = smoothstep(-h * .23, -h * .16, mu.y - wy - bob);
+          bc *= mix(.38, 1., sub);
+          c = mix(c, bc, b.a * mix(.16, 1., sub) * fade);
+        }
+        // Waterline contact: the sprite hull bottom sits ~0.10h below wy,
+        // so shadow/reflection/wake all anchor there (dy = depth below the
+        // hull bottom) — this grounds the boat instead of floating it.
+        float ly = mu.y - wy - bob;
+        float dy = -(ly + h * .165); // >0 below the water surface
+        // contact shadow: soft dark ellipse hugging the hull, feathered
+        // on every edge, plus a faint warm waterline rim where hull meets
+        // water (broken up by noise so it never reads as a drawn line)
+        float shX = (mu.x - cx) / (w * .54);
+        float shadow = exp(-shX * shX * 1.9) * exp(-pow((dy - h * .02) / (h * .10), 2.));
+        c = mix(c, c * vec3(.30, .29, .34), shadow * .78 * fade);
+        float rimN = .45 + .55 * vnoise(vec2(mu.x * 620., phase * 7. + uT * .35 * (1. - uReduce)));
+        float rim = exp(-pow(dy / (h * .045), 2.)) * exp(-shX * shX * 1.6) * rimN;
+        c += vec3(1., .62, .30) * rim * .07 * fade;
+        // reflection: flipped sprite squashed below the hull bottom,
+        // wobbling sideways, ripple-broken, fading with depth; strongest
+        // right at the waterline so hull and reflection touch
+        if (dy > 0. && dy < h * .8) {
+          float wob = sin(mu.y * 260. - uT * 1.6 * (1. - uReduce) + phase) * .0018 * (dy / h);
+          vec2 ruv = vec2((mu.x - cx + wob) / w + .5, .235 + (dy / h) * .58);
+          if (ruv.x > 0. && ruv.x < 1. && ruv.y < 1.) {
+            vec4 r = texture2D(tex, ruv);
+            float fall = pow(1. - smoothstep(0., h * .8, dy), 1.4);
+            float ripple = .62 + .38 * vnoise(vec2(mu.x * 480., mu.y * 900. - uT * 1.4 * (1. - uReduce) + phase));
+            c = mix(c, r.rgb * vec3(.50, .38, .27), r.a * .27 * fall * ripple * fade);
+          }
+        }
+        // lantern streak below the bow (left end): widens and breaks up
+        // with depth, integrated into the reflection rather than a beam
+        float depthK = clamp(dy / (h * .9), 0., 1.);
+        float streak = exp(-pow((mu.x - (cx - w * .40)) / (w * (.030 + .05 * depthK)), 2.))
+                     * (1. - smoothstep(0., h * .9, dy)) * step(0., dy);
+        float flick = .9 + .1 * sin(uT * 2.3 + phase * 3.);
+        float streakN = .35 + .65 * vnoise(vec2(mu.x * 700., mu.y * 1100. - uT * 2.2 * (1. - uReduce) + phase));
+        c += vec3(1., .58, .24) * streak * .11 * flick * streakN * fade;
+        // Wake astern (stern right; boats travel bow-left): curved
+        // diverging ripple lines + chevron bands inside, every edge
+        // feathered by smooth envelopes, foam broken by flowing noise,
+        // dim lantern-lit colour — no rectangular patch, no straight
+        // bright streaks.
+        vec2 wp = vec2((mu.x - cx) * 2., -dy); // wp.y: 0 at hull bottom, - below
+        float wt = (wp.x - w * .80) / (w * 2.6); // 0 at stern -> 1 far astern
+        if (wt > 0. && wt < 1.) {
+          float env = smoothstep(0., .16, wt) * pow(1. - smoothstep(.35, 1., wt), 1.5);
+          float spread = .0015 + pow(wt, 1.35) * h * .40; // curved divergence
+          float lat = abs(wp.y + h * .02);
+          float sigma = .0011 + wt * .0032; // lines soften as they spread
+          float lineD = (lat - spread) / sigma;
+          float foamLine = exp(-lineD * lineD * .5);
+          // chevron bands: phase bends with lateral distance (V ripples)
+          float chev = sin(wt * 40. - lat * 260. - uT * 2.0 * (1. - uReduce) + phase);
+          float interior = 1. - smoothstep(spread * .45, spread, lat);
+          float bands = max(chev, 0.) * interior;
+          // flowing foam breakup: noise advected astern, two scales
+          float flow = vnoise(vec2(wt * 26. - uT * .55 * (1. - uReduce), wp.y * 420. + phase * 9.));
+          float flow2 = vnoise(vec2(wt * 70. - uT * 1.1 * (1. - uReduce), wp.y * 900. + phase * 3.));
+          float breakup = smoothstep(.28, .85, flow * .65 + flow2 * .35);
+          float foam = (foamLine * .8 + bands * .35) * env * breakup;
+          c += vec3(1., .70, .42) * foam * .15 * fade;
+          // dark trough just inside the foam lines for depth
+          float trough = exp(-pow((lat - spread * .72) / (sigma * 2.4), 2.)) * env * breakup;
+          c = mix(c, c * .82, trough * .35 * fade);
+        }
+        // bow + stern ripple rings at the waterline: two expanding
+        // elliptical rings each end, noise-broken, lantern-lit
+        float ringN = .35 + .65 * vnoise(vec2(mu.x * 560., mu.y * 800. - uT * 1.8 * (1. - uReduce) + phase));
+        float bowR = length(vec2((mu.x - (cx - w * .47)) / (w * .17), dy / (h * .16)));
+        float sternR = length(vec2((mu.x - (cx + w * .47)) / (w * .15), dy / (h * .14)));
+        float rings = exp(-pow((bowR - .75) * 2.6, 2.)) + .55 * exp(-pow((bowR - 1.35) * 2.2, 2.))
+                    + exp(-pow((sternR - .7) * 2.6, 2.)) + .5 * exp(-pow((sternR - 1.3) * 2.2, 2.));
+        c += vec3(1., .68, .40) * rings * ringN * step(-h * .02, dy) * .085 * fade;
+        return c;
       }
 
       void main(){
@@ -117,23 +182,19 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
         // Less-warm grade: near-neutral glass tint, slight desaturation.
         c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, .92);
         c *= vec3(.97, .94, .90) * exposure;
-        // Boats on the Ganga: three lantern boats drifting left-to-right at
-        // parallax speeds (nearer = lower + larger + faster), bobbing and
-        // rolling gently, lantern reflections rippling below. They enter
-        // and leave behind the curtains/frame with a soft fade — no pops,
-        // no teleporting. Reduced motion: uT is frozen, boats hold still.
-        float xFar = mix(.38, .70, fract(uT / 150. + .19));
-        float xMain = mix(.36, .72, fract(uT / 105. + .11));
-        float xNear = mix(.34, .74, fract(uT / 80. + .65));
-        vec4 bFar  = boat(mu, xFar, .368, .034, 2.1,
-                          smoothstep(.36, .43, xFar) * (1. - smoothstep(.64, .70, xFar)));
-        vec4 bMain = boat(mu, xMain, .338, .055, 0.0,
-                          smoothstep(.34, .42, xMain) * (1. - smoothstep(.65, .72, xMain)));
-        vec4 bNear = boat(mu, xNear, .304, .068, 4.4,
-                          smoothstep(.32, .41, xNear) * (1. - smoothstep(.66, .74, xNear)));
-        vec4 boats = bFar + bMain + bNear;
-        c = mix(c, vec3(.012, .010, .008), clamp(boats.a, 0., 1.) * .92);
-        c += boats.rgb * mix(.75, 1., uPhone);
+        // Boats on the Ganga: photographic canopy + rowing boats drifting
+        // right-to-left (bow-left sprites) at parallax speeds, bobbing and
+        // rolling gently, reflections rippling below. Soft fade behind the
+        // curtains/frame — no pops. Reduced motion: uT frozen, boats hold.
+        float xFar  = mix(.76, .30, fract(uT / 170. + .39));
+        float xMain = mix(.78, .28, fract(uT / 125. + .60)); // canopy boat in frame at load
+        float xNear = mix(.80, .26, fract(uT / 95. + .33));
+        c = spriteBoat(c, mapBoatSmall, mu, xFar, .374, .052, 2.1,
+                       smoothstep(.30, .40, xFar) * (1. - smoothstep(.66, .76, xFar)));
+        c = spriteBoat(c, mapBoatMain, mu, xMain, .340, .112, 0.0,
+                       smoothstep(.28, .40, xMain) * (1. - smoothstep(.66, .78, xMain)));
+        c = spriteBoat(c, mapBoatSmall, mu, xNear, .308, .082, 4.4,
+                       smoothstep(.26, .38, xNear) * (1. - smoothstep(.68, .80, xNear)));
         // gentle mist over the far bank
         c = mix(c, vec3(.030, .038, .062), smoothstep(.70, .92, mu.y) * .22);
         gl_FragColor = vec4(c, 1.);
@@ -151,9 +212,10 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
   const fx = createCurtainsFX({ kashiImageSrc: KASHI_TEXTURE_DATA_URI, reducedMotion, folds: 5, foldShade: 0.06 });
   const tex = new THREE.CanvasTexture(fx.kashiCanvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = false;
-  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true; // Round 5: mipmaps stop desk-view shimmer
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
   uniforms.map.value = tex;
   const curtainTex = new THREE.CanvasTexture(fx.curtainCanvas);
   curtainTex.colorSpace = THREE.SRGBColorSpace;
@@ -167,6 +229,19 @@ export function createKashi(THREE, { scene, BH, BZ0, reducedMotion = false }) {
     uniforms.uPhoto.value = 1;
     return ok;
   });
+  // photographic boat sprites
+  for (const [key, src] of [["mapBoatMain", BOAT_MAIN_DATA_URI], ["mapBoatSmall", BOAT_SMALL_DATA_URI]]) {
+    const bt = new THREE.Texture();
+    bt.colorSpace = THREE.SRGBColorSpace;
+    bt.generateMipmaps = true;
+    bt.minFilter = THREE.LinearMipmapLinearFilter;
+    bt.magFilter = THREE.LinearFilter;
+    bt.anisotropy = 4;
+    const bi = new Image();
+    bi.onload = () => { bt.image = bi; bt.needsUpdate = true; };
+    bi.src = src;
+    uniforms[key].value = bt;
+  }
   // fade the photo in once it is actually drawable
   const img = new Image();
   img.onload = () => { uniforms.uPhoto.value = 1; };

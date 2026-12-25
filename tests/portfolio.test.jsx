@@ -120,8 +120,9 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     expect(avatarJs).not.toContain('#5eead4')
     // window: blue reflection killed, diya lift, three moving boats
     expect(kashiJs).not.toContain('blueDom') // round4 night texture: sky must stay blue
-    expect(kashiJs).toContain('vec4 boat(')
-    expect(kashiJs).toContain('bMain')
+    expect(kashiJs).toContain('spriteBoat')
+    expect(kashiJs).toContain('BOAT_MAIN_DATA_URI')
+    expect(kashiJs).toContain('mapBoatMain')
     expect(kashiJs).toContain('boatT')
     // room less warm + warm TV glow
     expect(desktopJs).toContain('c*=vec3(.93,.985,1.07)')
@@ -129,7 +130,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     // phone scene-load: fetch retry, error card with retry, cache-bust version
     expect(desktopJs).toContain('fetchRetry')
     expect(desktopJs).toContain('err-retry')
-    expect(indexHtml).toContain('20261225r4')
+    expect(indexHtml).toContain('20261225r5b')
     expect(desktopJs).toContain('SCENE_V') // channel modules cache-busted
     expect(indexHtml).toContain('sceneFailed')
   })

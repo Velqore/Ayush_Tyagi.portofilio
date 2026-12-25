@@ -79,7 +79,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     expect(kashiJs).toContain('uLamp')
     expect(kashiJs).not.toContain('smoothstep(.35, 1., l) * 1.15')
     const still = read('public/scene/kashi/still.svg')
-    expect(still).toContain('Loading silhouette')
+    expect(still).toContain('visioncortex VTracer') // round 6: Ayush's own still
     expect(still).not.toContain('data:image/jpeg')
     const resume = read('public/scene/resume/resume.js')
     expect(resume).not.toContain('<iframe')
@@ -130,7 +130,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     // phone scene-load: fetch retry, error card with retry, cache-bust version
     expect(desktopJs).toContain('fetchRetry')
     expect(desktopJs).toContain('err-retry')
-    expect(indexHtml).toContain('20261225r5b')
+    expect(indexHtml).toContain('20261226r6')
     expect(desktopJs).toContain('SCENE_V') // channel modules cache-busted
     expect(indexHtml).toContain('sceneFailed')
   })

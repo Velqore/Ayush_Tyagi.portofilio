@@ -17,6 +17,7 @@ export default {
     const v = document.createElement("video");
     v.src = "/scene/video/pratyaksh.mp4";
     v.crossOrigin = "anonymous";
+    v.preload = "none";
     v.playsInline = true;
     v.loop = true;
     v.muted = !audio; // unmute if audio graph will handle it, else muted to satisfy autoplay
@@ -92,7 +93,7 @@ export default {
       } else {
         // Loading state
         g.fillStyle = "rgba(70, 210, 255, 0.85)";
-        g.font = "bold 20px monospace";
+        g.font = `bold ${Math.round(W*0.028)}px monospace`;
         g.textAlign = "center";
         g.fillText("LOADING PRATYAKSH-AI TAPE...", W / 2, H / 2);
       }
@@ -104,7 +105,7 @@ export default {
       g.fillRect(0, 0, W, H);
 
       // Header Tag
-      g.font = "bold 13px monospace";
+      g.font = `bold ${Math.round(W*0.02)}px monospace`;
       g.fillStyle = "rgba(80, 230, 255, 0.9)";
       g.textAlign = "left";
       const recBlink = Math.floor(clock * 2) % 2 === 0;
@@ -128,7 +129,7 @@ export default {
       g.lineTo(W, H - 36);
       g.stroke();
 
-      g.font = "11px monospace";
+      g.font = `bold ${Math.round(W*0.017)}px monospace`;
       g.fillStyle = "rgba(160, 220, 255, 0.8)";
       g.textAlign = "left";
       g.fillText("PATENT 2024/0103322A · QUESTIONED DOCS · CYBER FORENSICS · FINGERPRINTS", 24, H - 14);

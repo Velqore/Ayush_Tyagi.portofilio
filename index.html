@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Ayush Tyagi — Forensics &amp; Digital Craft</title>
+  <title>Ayush Tyagi — Cyber Forensics &amp; Digital Craft</title>
   <meta name="theme-color" content="#07080d">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://c96b3c59.berlin-monitor-scene.pages.dev" crossorigin>
@@ -12,7 +12,7 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="/scene/tex/still.jpg" as="image" fetchpriority="high">
+  <link rel="preload" href="/scene/kashi/still.svg" as="image" fetchpriority="high">
   <link rel="preload" href="/scene/boot.js" as="script">
   <link rel="preload" href="/scene/desktop.css" as="style">
   <link rel="modulepreload" href="/scene/desktop.js">
@@ -21,8 +21,9 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/",
+      "curtainsjs": "https://cdn.jsdelivr.net/npm/curtainsjs@8.1.3/src/index.mjs"
     }
   }
   </script>
@@ -34,21 +35,30 @@
   </style>
   <noscript><style>.bm-fallback{display:block!important}</style></noscript>
 
-  <meta name="description" content="Ayush Tyagi — Forensic science student at K.R. Mangalam University. Developer. Observer. Working on forensic AI, questioned documents, cryptography, and open-source systems.">
+  <meta name="description" content="Ayush Tyagi — B.Sc. (Hons) Cyber Forensics student (Semester 5) at K.R. Mangalam University. Developer. Observer. Working on forensic AI, questioned documents, cryptography, and open-source systems.">
+  <link rel="canonical" href="https://ayush-tyagi-portfolio.vercel.app/">
+  <meta property="og:url" content="https://ayush-tyagi-portfolio.vercel.app/">
   <meta property="og:site_name" content="Ayush Tyagi">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Ayush Tyagi — Forensics &amp; Digital Craft">
-  <meta property="og:description" content="A late-90s production workstation on a desk by a rainy window at night. Forensic science, digital craft, and curious minds.">
+  <meta property="og:title" content="Ayush Tyagi — Cyber Forensics &amp; Digital Craft">
+  <meta property="og:description" content="A late-90s production workstation by a window overlooking the Kashi ghats and the Ganga at night. Cyber forensics, digital craft, and curious minds.">
+  <meta property="og:image" content="https://ayush-tyagi-portfolio.vercel.app/og.svg">
+  <meta property="og:image:alt" content="Kashi ghats at night, golden lights reflecting on the Ganga">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Ayush Tyagi — Forensics &amp; Digital Craft">
+  <meta name="twitter:title" content="Ayush Tyagi — Cyber Forensics &amp; Digital Craft">
+  <meta name="twitter:image" content="https://ayush-tyagi-portfolio.vercel.app/og.svg">
   <meta name="twitter:description" content="Personal retro workstation portfolio for Ayush Tyagi (@Velqore).">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"Person","name":"Ayush Tyagi","alternateName":"Velqore","description":"B.Sc. (Hons) Cyber Forensics student, Semester 5, at K.R. Mangalam University. Developer working on forensic AI, questioned documents, cryptography and open-source systems.","affiliation":{"@type":"CollegeOrUniversity","name":"K.R. Mangalam University"},"sameAs":["https://github.com/Velqore","https://www.linkedin.com/in/ayush-tyagi-96b3b7350"],"email":"mailto:ayushtyagi5544@gmail.com","knowsAbout":["Cyber forensics","Questioned documents","OSINT","Cryptography","Python","JavaScript","Java","Three.js"]}
+  </script>
 </head>
 <body class="home-template">
 <div id="bm-root" data-assets="https://c96b3c59.berlin-monitor-scene.pages.dev"></div>
 
 <nav class="bm-fallback" aria-label="Site" style="display:none">
   <h1>Ayush Tyagi</h1>
-  <p>Forensic science student at K.R. Mangalam University. Developer. Observer.</p>
+  <p>B.Sc. (Hons) Cyber Forensics student, Semester 5, at K.R. Mangalam University. Developer. Observer.</p>
+  <p>Skills: cyber forensics, questioned documents, OSINT, cryptography, Python, JavaScript, Java, Three.js.</p>
   <p>Connecting careful observation with digital forensics, cryptography, and intelligent tools.</p>
   <p>
     <a href="#about">About</a> · 
@@ -57,12 +67,13 @@
     <a href="#online">Online</a> · 
     <a href="https://github.com/Velqore">GitHub</a> · 
     <a href="https://www.linkedin.com/in/ayush-tyagi-96b3b7350/">LinkedIn</a> · 
-    <a href="mailto:ayushtyagi5544@gmail.com">Email</a>
+    <a href="mailto:ayushtyagi5544@gmail.com">Email</a> ·
+    <a href="/resume.html">Resume</a>
   </p>
 </nav>
 
 <template id="bm-desktop">
-  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/tex/still.jpg');"><div class="tv-spill"><i></i></div></div>
+  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg');"><div class="tv-spill"><i></i></div></div>
   <div id="osd" aria-hidden="true">
     <div class="tv-scr">
       <div class="tv-pic">
@@ -81,7 +92,7 @@
   <button id="enter" hidden aria-label="Enter the room"></button>
   <button id="enter-muted" hidden>Enter the room with the sound off</button>
 
-  <canvas id="gl" aria-label="A late-90s production monitor on a desk by a rainy window at night. Its input buttons and the stack of tapes navigate the site."></canvas>
+  <canvas id="gl" aria-label="A late-90s production monitor on a desk by a window overlooking the Kashi ghats and the Ganga at night. Its input buttons and the stack of tapes navigate the site."></canvas>
 
   <div class="hud top">
     <button class="name" id="home-link">Ayush Tyagi</button>
@@ -90,11 +101,12 @@
       <a href="#work" data-page="work">WORK</a>
       <a href="#posts" data-page="posts">POSTS</a>
       <a href="#online" data-page="online">ONLINE</a>
+      <a href="/resume.html" data-resume>RESUME</a>
     </nav>
   </div>
 
   <h1 class="sr">Ayush Tyagi</h1>
-  <p class="sr">Forensic science student at K.R. Mangalam University. Developer. Observer. Working on forensic AI, questioned documents, cryptography, and open-source systems.</p>
+  <p class="sr">B.Sc. (Hons) Cyber Forensics student, Semester 5, at K.R. Mangalam University. Developer. Observer. Working on forensic AI, questioned documents, cryptography, and open-source systems.</p>
 
   <section class="hud panel" id="panel" hidden aria-labelledby="p-title">
     <header>
@@ -108,7 +120,7 @@
   </section>
 
   <div class="hud ctl">
-    <div class="hint" id="hint">C use computer · M use CD player · Z zoom TV · 1–6 monitor buttons</div>
+    <div class="hint" id="hint">C use computer · M use radio · Z zoom TV · R resume · 1–6 monitor buttons</div>
     <div class="btns">
       <button class="sound" id="cardon" aria-label="Show the Work card" hidden>SHOW CARD · N</button>
       <button class="sound" id="unzoom">BACK TO THE DESK · ESC</button>
@@ -135,7 +147,7 @@
 </ol>
 
 <template id="bm-about">
-  <p>I’m a forensic science student at K.R. Mangalam University. Developer. Observer.</p>
+  <p>I’m a B.Sc. (Hons) Cyber Forensics student (Semester 5) at K.R. Mangalam University. Developer. Observer.</p>
   <p>My interests span physical and digital forensics, questioned documents, evidence analysis, and open-source intelligence (OSINT)—connecting careful observation with the tools used to understand an investigation.</p>
   <p>Alongside forensic science, I explore full-stack development with Python, JavaScript, and Java. My internships at SIFS Lab and Beyond Evidence have brought me closer to forensic practice and its relationship with the legal system.</p>
   <p><em>Nothing is just a detail. I’m interested in what it reveals.</em></p>
@@ -143,8 +155,10 @@
   <p><strong>Forensic Science Intern</strong> — SIFS Lab (June—July 2026). Exploring the practice of forensic investigation, questioned documents, fingerprint analysis, and careful interpretation of evidence.</p>
   <p><strong>Legal &amp; Forensic Intern</strong> — Beyond Evidence · Supreme Court of India (July—August 2025). A closer look at the relationship between forensic inquiry, chain-of-custody, legal practice, and the courtroom.</p>
   <h2 id="education">Education</h2>
-  <p><strong>B.Sc. (Hons) Forensic Science</strong> — K.R. Mangalam University (2024–2027 · Expected graduation).</p>
+  <p><strong>B.Sc. (Hons) Cyber Forensics</strong> — K.R. Mangalam University, Semester 5 (2024–2027 · Expected graduation).</p>
   <p><strong>Senior Secondary Schooling</strong> — K.S.K Academy (2010–2024).</p>
+  <h2 id="skills">Skills</h2>
+  <p>Cyber forensics · Questioned documents · Fingerprint analysis · OSINT · Cryptography · Python · JavaScript · Java · Three.js · WebAudio</p>
   <h2 id="projects">Selected Projects</h2>
   <p><a href="https://pratyaksh-ai.vercel.app/">Pratyaksh-AI</a> — Forensic AI platform covering cyber forensics, questioned documents, and fingerprint analysis. Patent application filed: 2024/0103322A.</p>
   <p><a href="https://aurexcyber.vercel.app/">Aurex</a> — Secure communication &amp; collaboration platform designed around cryptography, protected storage, and authenticated interactions.</p>

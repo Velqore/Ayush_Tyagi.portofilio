@@ -1,4 +1,4 @@
-// Built by ghost-theme/build.py from vhs-tv sources. Do not edit here.
+// Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
@@ -12,17 +12,17 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { createCity as createCityLiving } from "./city/variants/living.js";
-import { nightLife } from "./city/lib/night.js";
+import { createKashi, KASHI_ASPECT } from "./kashi/kashi.js";
 import { createNotepad } from "./notepad/notepad.js";
 import { winUV, winPaint } from "./winframe/winframe.js";   // the window's frame and sill: an atlas of their own, clean satin paint (thread "Window frame texture")
 import { createCredits } from "./credits/credits.js";   // the credits: the open card of the card file behind the desk lamp, floating up   // Work's card: the yellow pad on the desk, floating up with a tape's notes
 import { pcCase, pcCaseLip } from "./pccase/case.js";   // the old PC's plastic up close: smooth baked light, a moulded stipple (thread "PC screen look")
 import { createVCRDoor } from "./vcrdoor/vcrdoor.js";   // the VCR's cassette flap: a tape pushes it open, it springs shut behind it
-import { createMusic, createCDPlayer } from "./cdplayer/cdplayer.js";   // the music, and the CD player's close-up
+import { createMusic, createCDPlayer } from "./cdplayer/cdplayer.js";   // the radio's stations, and its close-up
 import { createCalculator } from "./calc/calc.js";   // the desk calculator: a click lifts it, and it works
 import { createPCKeys } from "./pckeys/pckeys.js";   // the old PC's keyboard: the keys you type press its caps
 import { createCoffee } from "./coffee/coffee.js";   // the coffee on the desk: a click is a sip
+import { createResumeViewer } from "./resume/resume.js";   // the binder notebook: Ayush's resume
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 // the wall clock: a click takes its battery out (clock/clock.js; a room without it keeps its old background, ticking and all)
 let clockMod=null; const clockP=import("./clock/clock.js").then(m=>{ clockMod=m; },e=>console.warn("clock",e));
@@ -84,7 +84,7 @@ const TAPES = [
   {t:"Beyond Evidence", y:"2025", d:"Legal & Forensic Intern at Supreme Court of India · Examining forensic inquiry, legal practice, chain-of-custody, and courtroom presentation.", link:["github.com/Velqore","https://github.com/Velqore"], bg:"#8a2020", ink:"#fef4f4", big:["BEYOND","LAW"], shell:"clear-red"},
 
   // --- EDUCATION ---
-  {t:"KR Mangalam Univ", y:"2024–2027", d:"B.Sc. (Hons) Forensic Science · In-depth study of criminalistics, evidence processing, forensic toxicology, questioned documents, and jurisprudence.", link:["krmangalam.edu.in","https://www.krmangalam.edu.in/"], bg:"#1a3b5c", ink:"#e6f2ff", big:["KRMU","DEPT"], shell:"clear-blue"},
+  {t:"KR Mangalam Univ", y:"2024–2027", d:"B.Sc. (Hons) Cyber Forensics, Semester 5 · In-depth study of criminalistics, evidence processing, forensic toxicology, questioned documents, and jurisprudence.", link:["krmangalam.edu.in","https://www.krmangalam.edu.in/"], bg:"#1a3b5c", ink:"#e6f2ff", big:["KRMU","DEPT"], shell:"clear-blue"},
   {t:"KSK Academy", y:"2010–2024", d:"Senior Secondary Schooling · Foundation in science, analytical thinking, curiosity for computing, mathematics, and investigative observation.", link:["kskacademy.com","https://kskacademy.com/"], bg:"#2b4c3f", ink:"#eafaf1", big:["KSK","ACAD"], shell:"clear-green"},
 
   // --- PROJECTS ---
@@ -153,7 +153,7 @@ function postLink(p){
 const state = { page:"home", sheet:null, power:1, powerT:-1e9, glitch:0, pendingPage:null, tape:-1, tapeState:"none", tracking:.15, volume:.5, chroma:.85, volShow:0, osd:"" };
 
 // ======================================================================= the signal: 2D canvas painted per page
-const SRC_W=1024, SRC_H=768, K=SRC_W/960;
+const SRC_W=2048, SRC_H=1536, K=SRC_W/960; // 2x TV canvas: text stays sharp on the tube, laptop and phone
 const src=document.createElement("canvas"); src.width=SRC_W; src.height=SRC_H;
 const sx=src.getContext("2d");
 function rng(seed){return()=>((seed=Math.imul(seed^seed>>>15,seed|1)+0x6D2B79F5|0,((seed^seed>>>7)>>>0)/4294967296))}
@@ -282,7 +282,7 @@ function cycTape(dt){ if(!CYC.on||!CYC.tv||chPaused) return false; CYC.hold=CYC.
 // the next program's turn: the tape after the one that had the last (one that loaded, with a cassette in the scene); after
 // the shelf's last tape the home film, and after the film the first tape again
 function cycNext(){
-  if(!CYC.on||tapeAnim||queue.length) return false;
+  if(!CYC.on||tapeAnim||resumeAnim||queue.length) return false;
   const n=CH_IDS.length, from=k=>{ while(k<n&&!(channels[k]?.mount&&tapeGroups[k])) k++; return k; };
   let j=from(CYC.i+1); if(j>=n&&!CYC.tv&&(j=from(0))>=n) return false;   // (no tape to play: the film goes round)
   const has=state.tape>=0;
@@ -328,7 +328,7 @@ function homeFrame(t){
 }
 const PAINT = {
   home(t){ if(homeOnTV()&&homeFrame(t)){ rasterFill=!!homeMod?.fill; sx.setTransform(K,0,0,K,0,0); if(!CYC.tv&&t-Math.max(pageT,homeStartT)<2500){ osd("▶ PLAY",60,82); osd("CH 00",900,82,"right"); } return homeAvg; }
-    const s=stipple("home",{bg:"#15206b",ink:"#82e9ff",big:["AYUSH","TYAGI"],sub:"FORENSICS & SOFTWARE · CH 00"}); sx.drawImage(s,0,0); sx.setTransform(K,0,0,K,0,0); orbits(s.ink,t);
+    const s=stipple("home",{bg:"#15206b",ink:"#82e9ff",big:["AYUSH","TYAGI"],sub:"CYBER FORENSICS & SOFTWARE · CH 00"}); sx.drawImage(s,0,0); sx.setTransform(K,0,0,K,0,0); orbits(s.ink,t);
     if(userT<Infinity||t-revealT<HOME_DELAY) osd("▶ PLAY",60,82); else if(reduce||Math.floor(t/600)%2===0) osd("PRESS PLAY",60,82);   // the film waits for a click or a key
     osd("CH 00",900,82,"right"); return s.avg; },
   work(t){
@@ -359,7 +359,7 @@ const PAINT = {
   posts(t){ return teletext(t); },
 };
 // Teletext: page 100 lists the posts, with the four Fastext keys at the bottom
-const TT_DATE=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Berlin",weekday:"short",day:"2-digit",month:"short"});
+const TT_DATE=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",day:"2-digit",month:"short"});
 const FASTEXT=["about","work","home","online"];
 function teletext(t){
   sx.setTransform(K,0,0,K,0,0); sx.fillStyle="#000"; sx.fillRect(0,0,960,720);
@@ -451,7 +451,7 @@ canvas.addEventListener("webglcontextlost",()=>{ if(MEM.lost) return; MEM.lost=t
   // card have the next tap or key, instead of taking it to let the visitor in with the sound on)
   try{ A.on=false; firstGesture=false; A.ctx?.suspend(); }catch{}
   try{ if(gated){ gated=false; removeEventListener("click",gateClick,true); removeEventListener("keydown",gateKey,true); } }catch{}
-  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still=SCENE_BASE+"tex/still.jpg";
+  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg";
   d.id="lost"; d.setAttribute("role","alert");
   d.style.cssText="position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;font-family:var(--osd);font-size:22px;color:var(--ink);text-align:center;text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000,0 0 9px rgba(0,0,0,.8)";
   d.style.background=`linear-gradient(rgba(7,8,13,.62),rgba(7,8,13,.62)),url("${still}") 50% 50%/auto 100% no-repeat #07080d`;
@@ -639,10 +639,10 @@ const GLASS_OUT=.005;
 const rt=new THREE.WebGLRenderTarget(SRC_W,SRC_H,{depthBuffer:false});
 const srcTex=new THREE.CanvasTexture(src); srcTex.minFilter=THREE.LinearFilter; srcTex.generateMipmaps=false;
 const vhsMat=new THREE.ShaderMaterial({
-  uniforms:{T:{value:srcTex},t:{value:0},g:{value:0},trk:{value:.15},sat:{value:.85},openX:{value:1},openY:{value:1},dotR:{value:0},us:{value:0},hv:{value:0},bo:{value:0},fit:{value:new THREE.Vector2(1.07,1.1)},R:{value:new THREE.Vector2(SRC_W,SRC_H)}},
+  uniforms:{T:{value:srcTex},t:{value:0},g:{value:0},clean:{value:1},trk:{value:.15},sat:{value:.85},openX:{value:1},openY:{value:1},dotR:{value:0},us:{value:0},hv:{value:0},bo:{value:0},fit:{value:new THREE.Vector2(1.07,1.1)},R:{value:new THREE.Vector2(SRC_W,SRC_H)}},
   vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`precision highp float;
-  uniform sampler2D T;uniform float t,g,trk,sat,openX,openY,dotR,us,hv,bo;uniform vec2 R,fit;varying vec2 v;
+  uniform sampler2D T;uniform float t,g,clean,trk,sat,openX,openY,dotR,us,hv,bo;uniform vec2 R,fit;varying vec2 v;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
   float n1(float x){float i=floor(x),f=fract(x);return mix(h(vec2(i,1.)),h(vec2(i+1.,1.)),smoothstep(0.,1.,f));}
   vec3 tex(vec2 u){return texture2D(T,clamp(u,.001,.999)).rgb;}
@@ -673,18 +673,18 @@ const vhsMat=new THREE.ShaderMaterial({
     vec2 uv=q;
     float by=1.-fract(t*.045+trk*.37);
     float band=(1.-smoothstep(0.,.07,abs(uv.y-by)))*(.2+trk*1.8);
-    float amt=.0012+band*.012+g*.045+trk*.002;
+    float fx=1.-clean*.94; float amt=(.0012+band*.012+g*.045+trk*.002)*fx;
     float jit=(n1(floor(uv.y*240.)*.9+t*33.)-.5)*amt;
     jit+=(1.-smoothstep(0.,.04,uv.y))*(.018+n1(t*25.)*.02);
     uv.x+=jit+sin(uv.y*7.+t*1.1)*.0007*(1.+trk*3.);
     uv.y+=g*(n1(t*50.)-.5)*.06;
-    float ca=.0022+g*.014+band*.004;
+    float ca=(.0022+g*.014+band*.004)*fx;
     vec3 c=vec3(tex(uv+vec2(ca,0.)).r,tex(uv).g,tex(uv-vec2(ca*1.4,0.)).b);
     vec3 sm=(tex(uv+vec2(.004,0.))+tex(uv+vec2(.009,0.)))*.5;
-    c=mix(c,max(c,sm*.85),.3);
-    float L=dot(c,vec3(.299,.587,.114)); c=mix(vec3(L),c,sat);
+    c=mix(c,max(c,sm*.85),.3*fx);
+    float L=dot(c,vec3(.299,.587,.114)); c=mix(vec3(L),c,mix(sat,1.,clean));
     float gr=h(uv*R+fract(t*9.)*91.);
-    c+=(gr-.5)*(.05+band*.35+g*.4);
+    c+=(gr-.5)*(.05+band*.35+g*.4)*fx;
     c=mix(c,vec3(gr*.9),smoothstep(.55,1.,g)*.9);
     c+=step(.982,h(vec2(floor(base.y*320.),floor(t*24.))))*min(band,1.)*.6;
     if(hv>.5){   // the blanking crosses the middle, around a brightened picture
@@ -693,8 +693,8 @@ const vhsMat=new THREE.ShaderMaterial({
       c=mix(c*(1.-BL)+BL,b+(gr-.5)*.05,1.-inside); inside=ras;
     }
     if(bo>.5) c=vec3(c.b+(gr-.5)*.07);   // BLUE ONLY: the blue signal alone, in black and white, where tape noise shows most
-    c*=.86+.14*sin(base.y*R.y*1.5708);
-    c*=.9+.1*sin(base.x*R.x*2.0944);
+    c*=mix(.86+.14*sin(base.y*R.y*1.5708),1.,clean*.9);
+    c*=mix(.9+.1*sin(base.x*R.x*2.0944),1.,clean*.9);
     vec2 e=base-.5; c*=1.-dot(e,e)*.9;
     c*=inside*(1.+(1.-openY)*2.5+(1.-openX)*1.5);
     float dt=(1.-smoothstep(dotR*.3,dotR,length((base-.5)*vec2(1.33,1.))));
@@ -705,28 +705,14 @@ const vhsMat=new THREE.ShaderMaterial({
 const vhsScene=new THREE.Scene(); vhsScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),vhsMat));
 const vhsCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 
-// ======================================================================= Berlin outside
-const cityCommon=`
-float h1(float x){return fract(sin(x*127.1)*43758.5453);}
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
-vec3 lin(vec3 c){return pow(c,vec3(2.2));}
-`;
-// Berlin outside: a real rainy-night photo from the Warschauer Brücke (Billie Grace Ward, CC BY 2.0),
-// placed 30 m out so the window frame parallaxes against it. Highlights are lifted so street lights bloom.
-// Wrapped on a 30 m cylinder (160 deg) so no edge shows at steep angles: the photo covers the middle
-// 47 m and mirrors outward. Subtle life: drifting low cloud lit by sodium light, crane and tower
-// beacons, lights shimmering through the rain, and an S-Bahn now and then coming up the tracks.
-const BH=47*3201/3840, BZ0=1.3-.381*BH;
-let city=createCityLiving(THREE,{
-  scene,renderer,loader:new THREE.TextureLoader(),BH,BZ0,
-  photo:SCENE_BASE+"tex/berlin.jpg",
-  rain:false,
-  trains:true,
-  skyFade:false
-});
+// ======================================================================= Kashi outside
+// The window overlooks the Kashi ghats at night: golden diya/lamp light, boats,
+// and the Ganga reflecting it all (scene/kashi/kashi.js + curtainsjs ripple).
+// Same cylinder, camera and room light as before; no Berlin skyline, trains,
+// traffic or aircraft anywhere in this path.
+const BH=47/KASHI_ASPECT, BZ0=1.3-.49*BH;
+let city=createKashi(THREE,{scene,BH,BZ0,reducedMotion:reduce});
+const curtainMeshes=[]; // window curtains, gently swaying (curtainsjs fabric + slow breeze)
 
 // ======================================================================= lights
 scene.add(new THREE.HemisphereLight("#3a4a7a","#2a1a0c",.14));
@@ -1116,7 +1102,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
       tvScreen=o; o.position.z+=GLASS_OUT; screenMat=new THREE.MeshPhysicalMaterial({color:"#0c0e0d",roughness:.2,roughnessMap:smudgeTex,metalness:0,clearcoat:1,clearcoatRoughness:.05,emissive:"#ffffff",emissiveMap:rt.texture,emissiveIntensity:1.6});
       o.material=screenMat; o.castShadow=false; interact.set(o,{kind:"screen",label:"ZOOM"});
     }
-    if(mname==="curtain"){ o.material=new THREE.MeshPhysicalMaterial({color:"#b7ab98",roughness:1,sheen:.45,sheenColor:new THREE.Color("#eadcc6"),sheenRoughness:.8,envMapIntensity:.5,side:THREE.DoubleSide}); }
+    if(mname==="curtain"){ o.material=new THREE.MeshPhysicalMaterial({color:"#ffffff",map:city.curtainTex,roughness:1,sheen:.45,sheenColor:new THREE.Color("#eadcc6"),sheenRoughness:.8,envMapIntensity:.5,side:THREE.DoubleSide}); curtainMeshes.push(o); o.userData.curtainHome=o.rotation.clone(); }
     if(mname==="bulb"){ o.material=new THREE.MeshStandardMaterial({color:"#fff1d6",emissive:"#ffc47e",emissiveIntensity:4}); o.castShadow=false; if(!n.startsWith("floorlamp")) DESK.bulb=o.material; else FLOOR.bulb=o.material; }
     if(/^(lamp_(shade|base|arm)|bulb)$/.test(n)) interact.set(o,{kind:"lamp",label:"SWITCH OFF"});
     if(mname==="vfd"){ o.material=new THREE.MeshStandardMaterial({color:"#000",roughness:.1,emissive:"#fff",emissiveMap:vfdTex,emissiveIntensity:2.4}); }
@@ -1137,7 +1123,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
     else if((m=n.match(/^tape_(?:[a-z]+_)?(\d)/))){ const j=+m[1]; if(!tapeParts.has(j)) tapeParts.set(j,[]); tapeParts.get(j).push(o); }   // one digit: Blender's .001 copies arrive as tape_hub_4001
     else if(n.startsWith("remote")){ interact.set(o,{kind:"remote",label:"REMOTE · NEXT"}); }
     else if(/^gear_phone(?!_line)/.test(n)){ interact.set(o,{kind:"phone",label:"PHONE · GO ONLINE"}); }
-    else if(/^gear_discman(~\d+)?$/.test(n)){ interact.set(o,{kind:"cd",label:"MUSIC · PAUSE"}); cdParts.push(o); }   // the CD player: the room's music
+    else if(/^gear_discman(~\d+)?$/.test(n)){ interact.set(o,{kind:"cd",label:"RADIO · TUNE"}); cdParts.push(o); }   // the CD player: the room's music
     else if((m=n.match(/^vcr_btn_(\d)/))){ interact.set(o,{kind:"vcr",i:+m[1],label:["PLAY","STOP","REW","FF","REC"][+m[1]]}); o.userData.home=o.position.clone(); }
     else if(n.startsWith("vcr_door")&&!n.includes("line")){ vcrDoor=o; interact.set(o,{kind:"eject",label:"EJECT"}); }
   });
@@ -1154,6 +1140,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
   setupClock(); setupPC(root); setupPrint(root); setupMonBtn(root); setupVelqoreBadge(root); pcCaseLip(THREE,root); scene.updateMatrixWorld(true); measureAnchors(scene);
   if(!PC.mesh) prints.forEach(o=>o.visible=false);   // v5 scenes (no old PC yet) printed their gear labels in German; v6 prints them in English
   restProps(root);
+  setupResume(root);   // the binder notebook is the resume
   // Work's card: the yellow pad (it also moves the pencil and the glasses off it, over to the A4 sheets)
   notepad=createNotepad(THREE,{scene,root,interact,view:()=>view,reduce,fonts:fontsReady,anisotropy:renderer.capabilities.getMaxAnisotropy(),
     content:()=>({tape:state.tape,st:state.tapeState,tapes:TAPES.map((_,i)=>tapeInfo(i)),exp:EXP,edu:EDU,jobs:JOBS}),audio:()=>A.on&&A.ctx?{ctx:A.ctx,out:A.master}:null});
@@ -1485,6 +1472,102 @@ function restProps(root){
         if(v.y<=clipY&&v.x>=bb.min.x+dx&&v.x<=bb.max.x+dx&&v.z>=bb.min.z&&v.z<=bb.max.z) top=Math.max(top,v.y); }
       if(isFinite(top)) move(binder,new THREE.Matrix4().makeTranslation(dx,top+.0005-bb.min.y,0)); } }
 }
+// ---- the resume notebook: the closed binder next to the CD player, under the calculator.
+// A click lifts it slowly toward the visitor, tilted up like a book being picked up, and the
+// resume sheet fades in over the room (scene/resume/resume.js). Closing the sheet sets the
+// binder back down where it was. Menu / R key / BASIC open the sheet directly, no lift.
+let binderMesh=null, resumeViewer=null, resumeAnim=null, resumeLifted=false;
+const binderHome={pos:new THREE.Vector3(),quat:new THREE.Quaternion()};
+function setupResume(root){
+  const binder=root.getObjectByName("binder_notebook_closed");
+  if(!binder) return;   // no binder in this scene build: menu/key/BASIC still work (resumeOpen makes the viewer)
+  binderMesh=binder;
+  binderHome.pos.copy(binder.position); binderHome.quat.copy(binder.quaternion);
+  interact.set(binder,{kind:"resume",label:"RESUME · OPEN"});
+  addResumeCover(binder);
+  resumeViewer=createResumeViewer({reduce,onOpen:()=>live("Resume"),onClose:()=>resumeReturn()});
+}
+// RESUME on the cover: a small dark plaque with gold lettering, sized from the binder's own
+// bounds and laid 1.2 mm over its top face, so it reads whatever colour the cover is. The
+// text runs along the binder's long axis (from its local bounds, turned by its world
+// quaternion — the binder may sit at any yaw on the desk) with the top of the letters away
+// from the home camera, so it reads upright from the desk view. It is attached to the binder,
+// so it rides the lift. If a screenshot shows it upside down, add Math.PI to yaw; if mirrored,
+// set tex.wrapS=THREE.RepeatWrapping and tex.repeat.x=-1.
+function addResumeCover(binder){
+  binder.updateWorldMatrix(true,false);
+  binder.geometry.computeBoundingBox();
+  const ls=binder.geometry.boundingBox.getSize(new THREE.Vector3()), sc=binder.getWorldScale(new THREE.Vector3());
+  const longIsX=ls.x*sc.x>=ls.z*sc.z;
+  const long=longIsX?ls.x*sc.x:ls.z*sc.z, short=longIsX?ls.z*sc.z:ls.x*sc.x;
+  const box=new THREE.Box3().setFromObject(binder), ctr=box.getCenter(new THREE.Vector3());
+  const draw=(g,w,h)=>{
+    g.clearRect(0,0,w,h);
+    g.beginPath();
+    if(g.roundRect) g.roundRect(6,6,w-12,h-12,36); else g.rect(6,6,w-12,h-12);
+    g.fillStyle="rgba(23,18,8,.92)"; g.fill();
+    g.lineWidth=5; g.strokeStyle="#b8862b"; g.stroke();
+    g.textAlign="center"; g.textBaseline="middle";
+    try{ g.letterSpacing="18px"; }catch(e){}
+    g.font="900 118px Archivo, sans-serif"; g.fillStyle="#f3ead6";
+    g.fillText("RESUME",w/2+9,h/2-26);
+    try{ g.letterSpacing="8px"; }catch(e){}
+    g.font="700 44px Archivo, sans-serif"; g.fillStyle="#e8b34b";
+    g.fillText("AYUSH TYAGI",w/2+4,h/2+74);
+  };
+  const tex=canvasTex(1024,288,draw);   // canvasTex: line 734; flipY=false is what a flat plane wants
+  tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  fontsReady.then(()=>{ draw(tex.userData.canvas.getContext("2d"),1024,288); tex.needsUpdate=true; });   // Archivo may land after first paint (as the VELQORE badge does)
+  const w=long*.72, label=new THREE.Mesh(new THREE.PlaneGeometry(w,Math.min(short*.52,w*288/1024)),
+    new THREE.MeshStandardMaterial({map:tex,transparent:true,roughness:.55,metalness:0,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-2}));
+  label.name="resume_cover_label"; label.castShadow=false; label.receiveShadow=true; label.renderOrder=2;
+  const textDir=(longIsX?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1)).transformDirection(binder.matrixWorld);
+  textDir.y=0; textDir.normalize();
+  const toCam=camera.position.clone().sub(ctr); toCam.y=0;
+  // top of the letters is cross(up, textDir); keep it on the far side from the camera
+  if(new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),textDir).dot(toCam)>0) textDir.negate();
+  label.rotation.order="YXZ";
+  label.rotation.y=Math.atan2(-textDir.z,textDir.x);   // Ry(yaw) sends +X to (cos yaw, 0, -sin yaw)
+  label.rotation.x=-Math.PI/2;   // lie flat, face up
+  label.position.set(ctr.x,box.max.y+.0012,ctr.z);
+  scene.add(label); binder.attach(label);   // keep the world placement, ride the binder from now on
+}
+function resumeOpen(fromBinder=false){
+  if(resumeViewer?.isOpen||resumeAnim) return;
+  resumeViewer ??= createResumeViewer({reduce,onOpen:()=>live("Resume"),onClose:()=>resumeReturn()});
+  if(state.sheet) closeSheet(); padAway();   // the notepad and calculator make way (padAway lowers both)
+  if(!fromBinder||reduce||!binderMesh){ resumeViewer.open(); return; }
+  resumeLifted=true;
+  const box=new THREE.Box3().setFromObject(binderMesh), ctr=box.getCenter(new THREE.Vector3());
+  const toCam=camera.position.clone().sub(ctr); toCam.y=0; toCam.normalize();
+  const targetW=ctr.clone().addScaledVector(toCam,.16); targetW.y+=.15;   // up off the desk, toward the visitor
+  const parent=binderMesh.parent; parent.updateWorldMatrix(true,false);
+  const originW=binderMesh.getWorldPosition(new THREE.Vector3());
+  const toPos=parent.worldToLocal(originW.clone().add(targetW).sub(ctr));
+  const qw=binderMesh.getWorldQuaternion(new THREE.Quaternion());
+  const axis=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),toCam).normalize();
+  const tilt=new THREE.Quaternion().setFromAxisAngle(axis,.55);   // top edge tips toward the visitor
+  const pq=parent.getWorldQuaternion(new THREE.Quaternion());
+  const toQuat=pq.invert().multiply(tilt.multiply(qw));
+  resumeAnim={t:0,dur:.9,fromPos:binderMesh.position.clone(),toPos,
+    fromQuat:binderMesh.quaternion.clone(),toQuat,done:()=>resumeViewer.open()};
+  live("Resume");
+}
+function resumeReturn(){
+  if(!resumeLifted||!binderMesh) return; resumeLifted=false;
+  if(reduce){ binderMesh.position.copy(binderHome.pos); binderMesh.quaternion.copy(binderHome.quat); return; }
+  resumeAnim={t:0,dur:.9,fromPos:binderMesh.position.clone(),toPos:binderHome.pos.clone(),
+    fromQuat:binderMesh.quaternion.clone(),toQuat:binderHome.quat.clone(),done:null};
+}
+function resumeFrame(dt){
+  if(!resumeAnim) return; shadowsDirty=2;   // shadows re-render only when asked (line 467)
+  resumeAnim.t=Math.min(1,resumeAnim.t+dt/resumeAnim.dur);
+  const e=ease(resumeAnim.t);   // the room's ease() (line 2754) is easeInOutCubic: slow in, slow out
+  binderMesh.position.lerpVectors(resumeAnim.fromPos,resumeAnim.toPos,e);
+  binderMesh.quaternion.slerpQuaternions(resumeAnim.fromQuat,resumeAnim.toQuat,e);
+  if(resumeAnim.t>=1){ const done=resumeAnim.done; resumeAnim=null; done?.(); }
+}
 function setupPC(root){
   root.traverse(o=>{ if(!PC.mesh&&o.isMesh&&/^retro_screen/.test(o.name)) PC.mesh=o; });
   if(!PC.mesh) return;
@@ -1640,6 +1723,7 @@ function pcLoad(start){
 // a link on the PC (About's words, its Links list) opens as a real link, clicked inside the click or key press that chose it:
 // the artifact frame and popup blockers treat that as the visitor's own click, where window.open is often refused
 function pcOpen(url){
+  if(url==="resume:open"){ resumeOpen(); return true; }   // BASIC's RESUME: the notebook on the desk
   if(!/^https:\/\//.test(url)) return true;   // only web links leave the room
   const a=document.createElement("a"); a.href=url; a.target="_blank"; a.rel="noopener"; a.hidden=true;
   document.body.append(a); a.click(); a.remove(); PC.opened=true; return true;
@@ -2150,26 +2234,60 @@ function audioInit(early){
   A.outside=ctx.createGain(); A.outside.gain.value=.55; A.window.connect(wshelf).connect(A.outside).connect(A.master);
   crtTone(); if(!early) audioStems();
 }
-const RAIN=.63;   // the rain's level (x .65 in a drizzle to x 1.35 in a downpour): .9 until v26, when Felix found it a little loud (03:12Z)
+const RAIN=0; // no rain anymore: outside is the Ganga (procedural, below)
 function audioStems(){ if(A.stemsAsked) return; A.stemsAsked=true; loadStems().then(()=>{ if(!music.started) musicStart(); }); }   // the music never holds up the room's own sounds
 async function loadStems(){
   await clockP;   // (the room's background comes from the clock's folder when it's there)
   const ctx=A.ctx;
   // field recordings from freesound.org (credits in the Credits panel); one-shots feed the VCR and CRT
-  const spec={rain:{gain:0,dest:()=>A.master},city:{gain:1.5,dest:()=>A.window},room:{gain:.8,dest:()=>A.master,url:clockMod?.ROOM_URL},sbahn:{gain:0,dest:()=>A.window,oneShot:true},
+  const spec={room:{gain:.8,dest:()=>A.master,url:clockMod?.ROOM_URL},
     vcr_insert:{fx:1},vcr_eject:{fx:1},crt_on:{fx:1},button_click:{fx:1},channel_static:{fx:1}};
+  startGanga();
   await Promise.all(Object.entries(spec).map(async([k,s])=>{
     try{ const buf=await memDecode(ctx,await (await fetch(s.url||`${SCENE_BASE}audio2/${k}.mp3`)).arrayBuffer(),s.dest?.()===A.window);   // (perf/mem)
       A.stems[k]=buf;
       if(s.fx){ A.fx[k]=buf; return; }
       if(!s.oneShot){ const n=ctx.createBufferSource(); n.buffer=buf; n.loop=true; const g=ctx.createGain(); g.gain.value=0;
-        if(k==="city"){ A.cityGain=g; A.cityLvl=cityHum(); }
-        if(k==="rain") A.rainGain=g;   // the frame loop turns it up in a shower
-        g.gain.setTargetAtTime(k==="city"?A.cityLvl:s.gain,ctx.currentTime,1.2); n.connect(g).connect(s.dest()); n.start(0,Math.random()*buf.duration); }
+        g.gain.setTargetAtTime(s.gain,ctx.currentTime,1.2); n.connect(g).connect(s.dest()); n.start(0,Math.random()*buf.duration); }
     }catch(e){ console.warn("audio stem",k,e); }
   }));
 }
-function playTrain(){ if(!A.on||!A.stems.sbahn) return; const n=A.ctx.createBufferSource(); n.buffer=A.stems.sbahn; const g=A.ctx.createGain(); g.gain.value=1.1; n.connect(g).connect(A.window); n.start(); }
+// The voice of the Ganga: procedural flowing water (filtered noise, slow swells)
+// plus a very distant temple bell now and then. Subtle, through the window
+// filter, and silent until the visitor turns sound on (A.master gates it).
+function startGanga(){
+  if(A.ganga||!A.ctx) return; const ctx=A.ctx;
+  const src=ctx.createBufferSource(); src.buffer=A.white; src.loop=true;
+  const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=520; lp.Q.value=.4;
+  const bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=900; bp.Q.value=.6;
+  const g=ctx.createGain(); g.gain.value=0;
+  const bpG=ctx.createGain(); bpG.gain.value=.35;
+  src.connect(lp).connect(g); src.connect(bp).connect(bpG).connect(g); g.connect(A.window);
+  src.start();
+  g.gain.setTargetAtTime(.16,ctx.currentTime,2.5);
+  // slow swells, like water against the ghat steps
+  const lfo=ctx.createOscillator(); lfo.frequency.value=.07;
+  const lfoG=ctx.createGain(); lfoG.gain.value=.045;
+  lfo.connect(lfoG).connect(g.gain); lfo.start();
+  const lfo2=ctx.createOscillator(); lfo2.frequency.value=.023;
+  const lfo2G=ctx.createGain(); lfo2G.gain.value=140;
+  lfo2.connect(lfo2G).connect(lp.frequency); lfo2.start();
+  A.ganga={src,g};
+  const bell=()=>{
+    if(A.on&&A.ctx){
+      const t=ctx.currentTime;
+      [660,990,1320].forEach((f,i)=>{
+        const o=ctx.createOscillator(); o.type="sine"; o.frequency.value=f;
+        const og=ctx.createGain(); og.gain.setValueAtTime(0,t);
+        og.gain.linearRampToValueAtTime(.012/(i+1),t+.02);
+        og.gain.exponentialRampToValueAtTime(.0001,t+3.5);
+        o.connect(og).connect(A.window); o.start(t); o.stop(t+3.6);
+      });
+    }
+    A.bellTimer=setTimeout(bell,38000+Math.random()*42000);
+  };
+  A.bellTimer=setTimeout(bell,20000+Math.random()*20000);
+}
 function src_(buf,loop=false){const s=A.ctx.createBufferSource();s.buffer=buf;s.loop=loop;return s}
 function env(g,t,a,peak,d,end=0.0001){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(end,t+a+d)}
 function crtTone(){
@@ -2252,8 +2370,7 @@ function musicBus(){
     A.progTap=ctx.createAnalyser(); A.progTap.fftSize=1024; A.tapBuf=new Float32Array(1024); const z=ctx.createGain(); z.gain.value=0;
     A.prog.connect(A.progTap); A.progTap.connect(z).connect(A.master); }   // (kept in the graph, so every browser runs it)
   return A.music; }
-const music=createMusic({level:MUSIC_LEVEL,url:id=>`${SCENE_BASE}audio2/${id}.mp3`,audio:()=>A.ctx?{ctx:A.ctx,bus:musicBus()}:null,
-  tracks:[{id:"deep-field",title:"Deep Field",loop:[.5,96.5]},{id:"late-shift",title:"Late Shift",loop:[.5,91.928571]},{id:"soft-focus",title:"Soft Focus",loop:[.5,80.5]}]});
+const music=createMusic({level:MUSIC_LEVEL,reduce,audio:()=>A.ctx?{ctx:A.ctx,bus:musicBus()}:null});
 function musicStart(){ musicBus(); music.start(); }
 // the CD player used (Felix, 27 Sep 21:32Z: "if the user interacts with the discman, we should mute the home video music and
 // play whatever the discman is playing"): how is "play" (▶‖ that plays), "skip" (◀◀ ▶▶), "turn" (the volume wheel) or "look"
@@ -2344,8 +2461,8 @@ function pageFromUrl(){ const h=BM_HASH(), p=PAGE_ALIAS[h]||h; return PAGES.incl
 if(PAGE_ALIAS[BM_HASH()]) try{ history.replaceState(history.state,"",pageUrl(pageFromUrl())); }catch{}   // an old #twitter or #github link
 function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 const HINT0=$("#hint").innerHTML, HINT_TTX="↑ ↓ pick · Enter reads · ← → turns the page";
-const HINT_PAD="N notepad · C use computer · M use CD player · Z zoom TV · 1–6 monitor buttons";   // (C was the notepad's until Felix gave it to the PC, 16:56Z)
-const HINT_CD="← → song · ↑ ↓ volume · Space pause · Esc back to the desk";   // (room v27: the keys only, as Felix trimmed the room's hints)
+const HINT_PAD="N notepad · C use computer · M use radio · Z zoom TV · 1–6 monitor buttons";   // (C was the notepad's until Felix gave it to the PC, 16:56Z)
+const HINT_CD="← → station · 1–4 preset · ↑ ↓ volume · Space pause · Esc back to the desk";   // (room v27: the keys only, as Felix trimmed the room's hints)
 function renderPanel(page){
   const body=$("#p-body"); const idx=PAGES.indexOf(page);
   const fa=document.activeElement, keep=fa&&body.contains(fa)?(fa.dataset.tape!=null?`[data-tape="${fa.dataset.tape}"]`:fa.dataset.post!=null?`[data-post="${fa.dataset.post}"]`:null):null;
@@ -2366,11 +2483,11 @@ function refreshWork(){ notepad?.redraw(); if(state.page==="work"&&!state.sheet&
 function live(msg){ const el=$("#live"); el.textContent=""; setTimeout(()=>el.textContent=msg,60); }
 function aboutPanel(){
   return `<div class="about-hero">
-    <p class="lead">Forensic science student at K.R. Mangalam University · Developer · Observer</p>
+    <p class="lead">B.Sc. (Hons) Cyber Forensics, Semester 5 · K.R. Mangalam University · Developer · Observer</p>
   </div>
   <div class="bio-text">
     <p>Connecting careful empirical observation with digital forensics, questioned documents, evidence analysis, open-source intelligence (OSINT), and applied cryptography.</p>
-    <p>Alongside forensic science, I build production-grade full-stack tools with Python, JavaScript, and Java. Internships at SIFS Lab and Beyond Evidence (Supreme Court of India) have deepened my understanding of evidence custody, forensic protocols, and courtroom presentation.</p>
+    <p>Alongside cyber forensics, I build production-grade full-stack tools with Python, JavaScript, and Java. Internships at SIFS Lab and Beyond Evidence (Supreme Court of India) have deepened my understanding of evidence custody, forensic protocols, and courtroom presentation.</p>
     <p class="motto"><em>"Nothing is just a detail. I’m interested in what it reveals."</em></p>
   </div>
   <div class="sec">EXPERIENCE (INTERNSHIPS)</div>
@@ -2401,7 +2518,7 @@ function aboutPanel(){
     <li>
       <div class="entry">
         <div class="entry-header">
-          <span class="t">B.Sc. (Hons) Forensic Science</span>
+          <span class="t">B.Sc. (Hons) Cyber Forensics · Semester 5</span>
           <span class="m">2024–2027</span>
         </div>
         <div class="org">K.R. Mangalam University (Expected 2027)</div>
@@ -2419,6 +2536,8 @@ function aboutPanel(){
       </div>
     </li>
   </ul>
+  <div class="sec">SKILLS</div>
+  <p>Cyber forensics · Questioned documents · Fingerprint analysis · OSINT · Cryptography · Python · JavaScript · Java · Three.js · WebAudio</p>
   <div class="sec">SELECTED PROJECTS</div>
   <ul class="list">
     <li>
@@ -2593,26 +2712,26 @@ document.querySelectorAll("[data-page]").forEach(a=>a.addEventListener("click",e
   const p=a.dataset.page; gesture();
   e.preventDefault(); pressAnim(buttons[TV_BTN.indexOf(p)]); click("button"); go(p);
 }));
+document.querySelectorAll("[data-resume]").forEach(a=>a.addEventListener("click",e=>{
+  e.preventDefault(); gesture(); click("button"); resumeOpen();
+}));
 $("#home-link").onclick=()=>{ gesture(); pressAnim(buttons[0]); click("button"); go("home"); };
 // Credits: what the licences ask for (the work, its author, where it's from, the licence, and that it was changed: every one is
 // cut, filtered or looped), and a line of thanks for the CC0 work. Felix Reiseberg: design direction throughout the build.
 const CC_BY={"2.0":"https://creativecommons.org/licenses/by/2.0/","4.0":"https://creativecommons.org/licenses/by/4.0/"}, FS="https://freesound.org/people/";
 const CREDITS=[
-  ["Berlin Skyline","Billie Grace Ward",null,"https://commons.wikimedia.org/wiki/File:Berin_Skyline_(39941687570).jpg","2.0"],
-  ["Rain on the sill","YleArkisto",FS+"YleArkisto/",FS+"YleArkisto/sounds/350358/","4.0"],
-  ["Wet traffic","klankbeeld",FS+"klankbeeld/",FS+"klankbeeld/sounds/174242/","4.0"],
-  ["City hum","klankbeeld",FS+"klankbeeld/",FS+"klankbeeld/sounds/219877/","4.0"],
   ["VCR eject","magedu",FS+"magedu/",FS+"magedu/sounds/267832/","4.0"],
 ];
 const CC0=[["SignatureSoundsOrg","869851"],["photogtony","242008"],["qubodup","737955"],["matrixx2k","745241"],["Sanderboah","838726"],["Fission9","693859"],["Warrick_Lendon","542635"],["nodzSound","506536"]];
 // Special thanks — people who shaped this room with their direction and feedback
-const FELIX={name:"Ayush Tyagi",url:"https://github.com/Velqore/",role:"Design direction, UX feedback, and loading screen concept"};
+const FELIX={name:"Felix Rieseberg",url:"https://felixrieseberg.com/",role:"the original retro workstation portfolio this room was inspired by"};
 const extLink=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`;
 // On a desktop the card from the card file floats up with the credits typed on it; the sheet's HTML stays in the page, out of
 // sight, for keyboards and screen readers, and the link the keys are on is marked on the card
 function showCredits(){
   openSheet("credits","Credits",`<ul class="cred">${CREDITS.map(([t,a,au,u,v])=>`<li>${extLink(u,t)} · ${au?extLink(au,a):esc(a)} · ${extLink(CC_BY[v],"CC BY "+v)}, adapted</li>`).join("")}</ul>`+
     `<p class="cred0">CC0, with thanks: sounds by ${CC0.map(([a,n])=>extLink(`${FS}${a}/sounds/${n}/`,a)).join(", ")}; furniture and props from ${extLink("https://polyhaven.com/models","Poly Haven")}.</p>`+
+    `<p class="cred0">The desk radio's four stations are synthesized live in your browser — original ambience and instrumental beds, no recordings hosted here. For the real retro Hindi classics, ${extLink("https://www.youtube.com/watch?v=3e9VINcT0l0","Saregama's Old is Gold collection (external, on YouTube)")}.</p>`+
     `<p class="cred0 cred-thanks">Special thanks: ${extLink(FELIX.url,FELIX.name)} — ${esc(FELIX.role)}.</p>`);
   if(credOn()){ document.body.classList.add("credcard"); credits.lift();
     $("#p-body").querySelectorAll("a").forEach((a,i)=>{ a.onfocus=()=>credits.focus(i); a.onblur=()=>credits.focus(-1); }); }
@@ -2785,6 +2904,7 @@ function act(hit){
   else if(info.kind==="tape"){ chooseTape(info.i); }
   else if(info.kind==="rolodex"||info.kind==="credits"){ if(state.sheet!=="credits") showCredits(); }   // the card file: its open card comes up
   else if(info.kind==="notepad"){ if(state.page!=="work") go("work"); else if(workHidden) workCard(true); }   // the pad on the desk: up it comes
+  else if(info.kind==="resume"){ resumeOpen(true); }   // the binder notebook: up it comes, then the sheet
   else if(info.kind==="eject"){ if(state.tape>=0){ cycOff(); click("button"); if(tapeAnim) queue=["eject"]; else eject(); } }
   else if(info.kind==="remote"){ click("rubber",.15); if(remoteIR){remoteIR.material.emissive.set("#ff3b2a");remoteIR.material.emissiveIntensity=3;setTimeout(()=>remoteIR.material.emissiveIntensity=0,160);}
     setTimeout(()=>{ if(!state.power) return setPower(true); go(TV_BTN[(TV_BTN.indexOf(tvPage())+1)%3]); },90); }   // the TV's next input
@@ -2910,7 +3030,7 @@ function winAt(v){ WIN.zoom=v; document.body.classList.toggle("win",v); if(A.out
 function winFocus(){ if(PC.zoom) pcExit(); cdAt(false); winAt(true); setZoomed(true); flyTo(winFrame()); }
 // At the CD player (cdplayer/cdplayer.js): the camera looks down at it from its front right, its buttons and wheel work, the LCD
 // lights up, and Esc, Z, the round button or a click beside it goes back to the desk.
-function cdAt(v){ if(!cd||cd.near===v) return; cd.setNear(v); if(!v) cdLeft=true; document.body.classList.toggle("cdz",v); setHint(); unzoomLabel(); live(v?"The CD player: "+cd.title():""); }
+function cdAt(v){ if(!cd||cd.near===v) return; cd.setNear(v); if(!v) cdLeft=true; document.body.classList.toggle("cdz",v); setHint(); unzoomLabel(); live(v?"The radio: "+cd.title():""); }
 function cdFocus(){ if(!cd) return; if(PC.zoom) pcExit(); if(WIN.zoom) winAt(false); cdAt(true); setZoomed(true); flyTo(cd.shot()); }
 // The close-up looks down more steeply and stands nearer than any other view, outside looseLimits: a flight there or back
 // widens the orbit's limits to take in both its ends, or the controls would pin the camera to them on the way and it would
@@ -2977,7 +3097,7 @@ function hover(e){
   ttxHover=tt?tt.row:-1;
   if(onPC){ if(!PC.inst.input({type:"pointermove",...pcUV(pickUV)})&&PC.focused) canvas.style.cursor="text"; } else if(PC.hover&&PC.inst) PC.inst.input({type:"pointerleave"});
   PC.hover=onPC;
-  if(h&&!(onPC&&PC.focused)){ const info=interact.get(h); tip.hidden=false; tip.textContent=padUp()&&info.kind!=="notepad"?"PUT DOWN NOTEPAD":calc?.up&&info.kind!=="calc"?"PUT DOWN CALCULATOR":credUp()&&info.kind!=="credits"&&info.kind!=="rolodex"?"PUT BACK CREDITS":tt?tt.tip:info.kind==="window"&&WIN.zoom?"BACK TO THE DESK":info.kind==="pc"&&PC.zoom?"CLICK TO TYPE":info.kind==="lamp"?(DESK.on?"SWITCH OFF":"SWITCH ON"):info.kind==="floor"?(FLOOR.on?"SWITCH OFF":"SWITCH ON"):info.kind==="pcmon"?(PC.mon.on?"MONITOR OFF":"MONITOR ON"):info.kind==="calc"&&calc?calc.tip(h):info.kind==="clock"&&clock?clock.tip():info.kind==="cd"?(cd?cd.tip(h):music.playing?"MUSIC · PAUSE":"MUSIC · PLAY"):info.kind==="notepad"?notepad.tip(e.clientX,e.clientY):info.kind==="credits"?credits.tip(e.clientX,e.clientY):info.kind==="rolodex"?(credUp()?"PUT IT BACK":"CREDITS"):info.label;
+  if(h&&!(onPC&&PC.focused)){ const info=interact.get(h); tip.hidden=false; tip.textContent=padUp()&&info.kind!=="notepad"?"PUT DOWN NOTEPAD":calc?.up&&info.kind!=="calc"?"PUT DOWN CALCULATOR":credUp()&&info.kind!=="credits"&&info.kind!=="rolodex"?"PUT BACK CREDITS":tt?tt.tip:info.kind==="window"&&WIN.zoom?"BACK TO THE DESK":info.kind==="pc"&&PC.zoom?"CLICK TO TYPE":info.kind==="lamp"?(DESK.on?"SWITCH OFF":"SWITCH ON"):info.kind==="floor"?(FLOOR.on?"SWITCH OFF":"SWITCH ON"):info.kind==="pcmon"?(PC.mon.on?"MONITOR OFF":"MONITOR ON"):info.kind==="calc"&&calc?calc.tip(h):info.kind==="clock"&&clock?clock.tip():info.kind==="cd"?(cd?cd.tip(h):music.playing?"RADIO · PAUSE":"RADIO · PLAY"):info.kind==="notepad"?notepad.tip(e.clientX,e.clientY):info.kind==="credits"?credits.tip(e.clientX,e.clientY):info.kind==="rolodex"?(credUp()?"PUT IT BACK":"CREDITS"):info.label;
     if(info.kind==="lamp"||info.kind==="floor") deskMaps(); tip.style.left=e.clientX+"px"; tip.style.top=e.clientY+"px";
     tip.style.transform=e.clientX+tip.offsetWidth+28>innerWidth?"translate(calc(-100% - 12px),14px)":""; } else tip.hidden=true;
 }
@@ -3035,7 +3155,7 @@ addEventListener("keydown",e=>{
   if(e.target.closest&&e.target.closest("input,textarea")) return;
   if(e.ctrlKey||e.metaKey||e.altKey) return;   // leave the browser's own shortcuts (copy, reload, tab switching) alone
   const k=e.key.toLowerCase();
-  if(e.repeat&&/^[mzcn]$/.test(k)) return;   // a held key toggles once
+  if(e.repeat&&/^[mzcnr]$/.test(k)) return;   // a held key toggles once
   if(calc?.up&&!state.sheet&&calc.key(k)){ e.preventDefault(); gesture(); return; }   // the calculator, while it's up
   if(k==="k"&&calc&&!e.repeat&&!state.sheet&&!zoomed&&!PC.zoom&&!cd?.near){ gesture(); if(calc.up) calc.lower(); else { if(typeof padAway==="function") padAway(); calc.lift(); } return; }   // K: the calculator, up or down (a free key: C, N, M and Z are taken); the notepad makes way
   if(cd?.near&&!state.sheet&&cd.key(k)){ e.preventDefault(); gesture(); return; }
@@ -3045,6 +3165,7 @@ addEventListener("keydown",e=>{
   else if(k==="z"){ if(!PC.zoom) toggleZoom(); }
   else if(k==="c"){ e.preventDefault(); pcHeld=e.code||e.key; gesture(); pcKey(); }   // (the letter stays out of the PC: pcHeld)
   else if(k==="n"){ if(state.page==="work"&&!state.sheet){ gesture(); workCard(workHidden); } }
+  else if(k==="r"&&!e.repeat){ gesture(); resumeOpen(); }   // R: the resume
   else if(k==="escape"){ if(state.sheet) closeSheet(); else if(calc?.up) calc.lower(); else if(PC.zoom) pcExit(); else if(zoomed) toggleZoom(); else if(padUp()) workCard(false); else if(state.page!=="home") go("home"); }   // a sheet can lie over the PC: it goes first
 });
 
@@ -3128,16 +3249,8 @@ function muteUp(e){ if(muteId===null||e.pointerId!==muteId) return; muteId=null;
 function gateKey(e){ if(e.ctrlKey||e.metaKey||e.altKey||GATE_SKIP.test(e.key)) return;
   if(e.key==="Enter"&&e.target.closest?.("nav.menu a")) return enter();   // (Enter on a nav link: in, and on to its page)
   e.preventDefault(); e.stopPropagation(); enter(e.target===muteBtn&&(e.key==="Enter"||e.key===" ")); }   // (Enter or Space on ENTER MUTED: in, with the sound off)
-let rainK=1, last=performance.now(), trainNext=performance.now()+12000, trainOn=0, lastSec=-1, slow=0, sigT=-1e9;
-// The city outside is always in its busy evening (city/lib/night.js). __scene.lifeAt(hour, weekday) runs its later hours
-// instead, for screenshots, from that hour on; lifeAt(null) goes back to the evening.
-let cityLife=nightLife(0,0,true), lifePin=null;
-function lifeTick(now=performance.now()){
-  cityLife=lifePin?nightLife(lifePin.h*3600+(now-lifePin.t0)/1000,lifePin.dow??5,false,now/1000):nightLife(0,0,true,now/1000);
-  const v=cityHum(); if(A.cityGain&&Math.abs(v-A.cityLvl)>.01){ A.cityLvl=v; A.cityGain.gain.setTargetAtTime(v,A.ctx.currentTime,3); }
-}
-// the city's hum follows its traffic: about 3.5 dB lower in the small hours than in the evening
-function cityHum(){ return 1.5*(.55+.45*Math.min(1,cityLife.traffic/.36)); }
+let rainK=1, last=performance.now(), lastSec=-1, slow=0, sigT=-1e9, cleanK=1;
+// Outside is Kashi at night, always: diyas lit, Ganga flowing, no clock-driven city life.
 const sigAvg=new THREE.Color(), boAvg=new THREE.Color(), WHITE=new THREE.Color(1,1,1);
 // orbiting can swing the camera through a wall (the room is 4.4 m wide and the orbit 2.6 m long), and from outside
 // the page goes black: the rendered camera slides in along its line of sight instead, so it stays in the room
@@ -3205,6 +3318,8 @@ function frame(now){
   else { oy=Math.max(.004,1-pt/.14); ox=pt<.14?1:0; if(pt>.14&&pt<.26) ox=Math.max(0,1-(pt-.14)/.12); dr=pt<.26?0:Math.max(0,.05*(1-(pt-.26)/1.3)); }
   const U=vhsMat.uniforms; U.t.value=T; U.g.value=reduce?Math.min(state.glitch,.3):state.glitch; U.trk.value=state.tracking*.7; U.sat.value=state.chroma*1.15;
   U.openX.value=ox; U.openY.value=oy; U.dotR.value=dr;
+  { const videoTape=state.page==="work"&&state.tapeState==="playing"&&chInst&&channels[chIdx]?.fill;
+    const target=videoTape?0:1; cleanK+=(target-cleanK)*(reduce?1:Math.min(1,dt*6)); U.clean.value=cleanK; }
   MONK.us+=((MON.underscan?1:0)-MONK.us)*(reduce?1:Math.min(1,dt*18)); U.us.value=MONK.us; U.hv.value=MON.hvdelay&&ox*oy>=1?1:0; U.bo.value=MON.blueonly?1:0;
   { const F=RASTER[rasterFill?"fill":"page"], k=reduce?1:Math.min(1,dt*9); MONK.fx+=(F[0]-MONK.fx)*k; MONK.fy+=(F[1]-MONK.fy)*k; U.fit.value.set(MONK.fx,MONK.fy); }
   DBG.calls=renderer.info.render.calls; DBG.tris=renderer.info.render.triangles; renderer.info.reset();   // the HUD shows the whole previous frame
@@ -3230,9 +3345,10 @@ function frame(now){
   // at the glass the streaks outside would crowd the view and hide the drops: they thin out while you look out
   rainK+=((WIN.zoom?.4:1)-rainK)*Math.min(1,dt*1.5);
   const rm=city.rain?.mesh?.material; if(rm){ const u=rm.uniforms?.uOpacity, b=rm.userData.base??=(u?u.value:rm.opacity); if(u) u.value=b*rainK; else rm.opacity=b*rainK; }
-  if(now>trainNext){ trainNext=now+(42000+Math.random()*25000)*cityLife.trainGap; trainOn=now; playTrain(); }
-  city.update(T,dt,{trainT:trainOn?(now-trainOn)/1000:-1,camera:view,life:cityLife});
-  if(A.rainGain) A.rainGain.gain.value=0;
+  city.update(T,dt);
+  // window curtains: slow breeze sway, eased sine, tiny amplitude (frozen if reduced motion)
+  if(!reduce) for(let i=0;i<curtainMeshes.length;i++){ const o=curtainMeshes[i],h=o.userData.curtainHome;
+    if(h) o.rotation.z=h.z+Math.sin(T*.45+i*1.7)*.006+Math.sin(T*.13+i)*.004; }
   steam.forEach(s=>{ const p=(s.userData.ph+T*.09)%1; s.position.set(MUG.x+Math.sin(T*.7+p*9)*.012*p*3,MUG.y+p*.2,MUG.z+Math.cos(T*.5+p*7)*.01*p*3);
     s.scale.setScalar(.02+p*.07); s.material.opacity=Math.sin(p*Math.PI)*.15*(coffee?coffee.steam:1); s.visible=!coffee||coffee.steam>0; s.material.rotation=p*2+s.userData.ph*6; });
   const dA=dustGeo.attributes.position.array;
@@ -3255,6 +3371,7 @@ function frame(now){
   }
   fades();
   view.updateProjectionMatrix();
+  resumeFrame(dt);   // the resume binder's lift / return
   if(notepad) notepad.frame(dt,T);
   if(credits) credits.frame(dt,T);   // the credits card too   // the pad floats in front of the view as it is drawn this frame
   if(cd) cd.frame(dt,T);   // the CD player's buttons, wheel, backlight and LCD
@@ -3276,11 +3393,11 @@ function frame(now){
   placeCard();
 
   const sec=Math.floor(Date.now()/1000);
-  if(sec!==lastSec){ lastSec=sec; drawVFD(); lifeTick(now); }
+  if(sec!==lastSec){ lastSec=sec; drawVFD(); }
 }
 requestAnimationFrame(frame);
-window.__scene={gesture,get cycle(){ return CYC; },cycNext,cycOff,cycLen,get userT(){ return userT; },get coffee(){ return coffee; },get clock(){ return clock; },MON,tvButton,DESK,setDesk,deskMaps,FLOOR,setFloor,scene,get city(){ return city; },get life(){ return cityLife; },lifeAt(h,dow){ lifePin=h==null?null:{h,dow,t0:performance.now()}; lifeTick(); },camera,view,OBST,LAMP,FADES,keepInRoom,controls,renderer,state,go,chooseTape,setPower,ANCHOR,frameFor,DBG,setDebug,THREE,chCanvas,chPause,chStart,chStop,channels,CH_IDS,tapeGroups,PC,pcFocus,pcBlur,pcExit,pcFrame,pcMonitor,pcMonFrame,pcUnit,flyVia,get fly(){ return fly; },get pull(){ return pull; },openPost,get ttx(){ return {sub:postSub,hover:ttxHover,focus:ttxFocus}; },get home(){ return {mod:!!homeMod,inst:!!homeInst,on:homeOn,key:homeKey,t:homeT,snd:homeSnd,clock:homeInst?.clock??null,reveal:revealT,start:homeStartT,delay:HOME_DELAY,carry:homeCarry}; },signal:src,
-  get rain(){ return {weather:city.weather,gain:A.rainGain?+A.rainGain.gain.value.toFixed(3):null,base:RAIN,den:city.rain?.mesh?.material?.uniforms?.uDen?.value??null}; },
+window.__scene={gesture,get cycle(){ return CYC; },cycNext,cycOff,cycLen,get userT(){ return userT; },get coffee(){ return coffee; },get clock(){ return clock; },MON,tvButton,DESK,setDesk,deskMaps,FLOOR,setFloor,scene,get city(){ return city; },get kashi(){ return city; },camera,view,OBST,LAMP,FADES,keepInRoom,controls,renderer,state,go,chooseTape,setPower,ANCHOR,frameFor,DBG,setDebug,THREE,chCanvas,chPause,chStart,chStop,channels,CH_IDS,tapeGroups,PC,pcFocus,pcBlur,pcExit,pcFrame,pcMonitor,pcMonFrame,pcUnit,flyVia,get fly(){ return fly; },get pull(){ return pull; },openPost,get ttx(){ return {sub:postSub,hover:ttxHover,focus:ttxFocus}; },get home(){ return {mod:!!homeMod,inst:!!homeInst,on:homeOn,key:homeKey,t:homeT,snd:homeSnd,clock:homeInst?.clock??null,reveal:revealT,start:homeStartT,delay:HOME_DELAY,carry:homeCarry}; },signal:src,
+  get rain(){ return {weather:null,gain:0,base:0,den:null}; },
   get music(){ return {on:!!A.on,...music.state(),t:A.ctx?.currentTime??0}; },musicEngine:music,get filmMusic(){ return {want:filmMusic,took:cdTook,sounds:!!homeInst?.music}; },get cd(){ return cd; },get vcr(){ return vcr; },cdFocus,cdParts,
   settle(){ if(fly){ controls.target.copy(fly.toT); camera.position.copy(fly.toP); const land=fly.land; fly=null; pageLimits(); land?.(); } },get entry(){ return ENTRY; },entryGo,lensFov,tvZoomFrame,pageMinDist,anchorFor,act,pick,occluders,interact,resumeTape,openSheet,closeSheet,refreshWork,get queue(){ return queue; },get tapeAnim(){ return tapeAnim; },get chIdx(){ return chIdx; },get chPaused(){ return chPaused; },get zoomed(){ return zoomed; },get pickUV(){ return pickUV; },get chInst(){ return chInst; },get notepad(){ return notepad; },get calc(){ return calc; },get pckeys(){ return pckeys; },get credits(){ return credits; },showCredits,credClick,workCard,padClick,get workHidden(){ return workHidden; },get tv(){ return {page:tvPage(),prog:tvProg(),pc:pcTV}; },pcVisit,pcOptions,settings:PC_SETTINGS,get raster(){ return {fill:rasterFill,fx:MONK.fx,fy:MONK.fy}; }};
 window.__touchHooks={PHONE,TAPES,EXP,EDU,JOBS,interact,pick,go,chooseTape,pcVisit,pcExit,workCard,padUp,atPC,canvas,controls,camera,tip,PC,state,gesture,

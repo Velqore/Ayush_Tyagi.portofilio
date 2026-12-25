@@ -2,82 +2,95 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-describe('Ayush Tyagi Retro Workstation Portfolio', () => {
-  const rootDir = path.resolve(__dirname, '..')
-  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8')
-  const desktopJs = fs.readFileSync(path.join(rootDir, 'public/scene/desktop.js'), 'utf-8')
-  const basicJs = fs.readFileSync(path.join(rootDir, 'public/scene/pc/basic.js'), 'utf-8')
+const rootDir = path.resolve(__dirname, '..')
+const read = p => fs.readFileSync(path.join(rootDir, p), 'utf-8')
+const indexHtml = read('index.html')
+const desktopJs = read('public/scene/desktop.js')
+const basicJs = read('public/scene/pc/basic.js')
+const avatarJs = read('public/scene/channels/avatar.js')
+const kashiJs = read('public/scene/kashi/kashi.js')
+const curtainsFx = read('public/scene/kashi/curtains-fx.js')
+const pkg = JSON.parse(read('package.json'))
 
-  it('contains the complete Berlin Monitor scene DOM structure', () => {
-    expect(indexHtml).toContain('id="bm-root"')
-    expect(indexHtml).toContain('id="bm-desktop"')
-    expect(indexHtml).toContain('id="still"')
-    expect(indexHtml).toContain('id="osd"')
-    expect(indexHtml).toContain('id="gl"')
-    expect(indexHtml).toContain('class="hud top"')
-    expect(indexHtml).toContain('class="hud ctl"')
-  })
-
-  it('configures Ayush Tyagi as the portfolio identity in HTML and fallback nav', () => {
-    expect(indexHtml).toContain('Ayush Tyagi — Forensics &amp; Digital Craft')
-    expect(indexHtml).toContain('id="home-link">Ayush Tyagi</button>')
+describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
+  it('has the scene DOM structure and Ayush identity', () => {
+    for (const id of ['bm-root', 'bm-desktop', 'still', 'osd', 'gl']) expect(indexHtml).toContain(`id="${id}"`)
+    expect(indexHtml).toContain('Ayush Tyagi — Cyber Forensics')
     expect(indexHtml).toContain('https://github.com/Velqore')
-    expect(indexHtml).toContain('ayushtyagi5544@gmail.com')
+    expect(indexHtml).toContain('property="og:image"')
+    expect(indexHtml).toContain('application/ld+json')
   })
 
-  it('includes core projects in about template and posts list', () => {
-    expect(indexHtml).toContain('https://pratyaksh-ai.vercel.app/')
-    expect(indexHtml).toContain('https://aurexcyber.vercel.app/')
-    expect(indexHtml).toContain('https://cyberrepo.dpdns.org/')
+  it('states the correct degree everywhere', () => {
+    for (const src of [indexHtml, desktopJs, basicJs, avatarJs]) {
+      expect(src).toContain('Cyber Forensics')
+      expect(src).not.toContain('B.Sc. (Hons) Forensic Science')
+      expect(src).not.toContain('B.Sc. Forensic Science (Hons)')
+    }
+    expect(indexHtml).toContain('Semester 5')
+  })
+
+  it('window is Kashi, with no Berlin/train/traffic path', () => {
+    expect(desktopJs).toContain('createKashi')
+    expect(kashiJs).toContain('KASHI_TEXTURE_DATA_URI')
+    for (const banned of ['berlin.jpg', 'createCityLiving', 'nightLife', 'playTrain', 'sbahn', 'Europe/Berlin']) {
+      expect(desktopJs).not.toContain(banned)
+    }
+    expect(fs.existsSync(path.join(rootDir, 'public/scene/tex/berlin.jpg'))).toBe(false)
+    expect(fs.existsSync(path.join(rootDir, 'public/scene/kashi/still.svg'))).toBe(true)
+  })
+
+  it('uses curtainsjs for Ganga ripple and window curtain animation', () => {
+    expect(pkg.dependencies).toHaveProperty('curtainsjs')
+    expect(indexHtml).toContain('"curtainsjs"')
+    expect(curtainsFx).toContain('curtainsjs')
+    expect(desktopJs).toContain('curtainMeshes')
+    expect(desktopJs).toContain('startGanga')
+  })
+
+  it('TV text is rendered large and clean', () => {
+    expect(desktopJs).toContain('SRC_W=2048, SRC_H=1536')
+    expect(desktopJs).toContain('clean')
+    // avatar minimum font must scale with canvas width, no fixed micro-text
+    expect(avatarJs).not.toMatch(/font\s*=\s*["'][^"']*\b1[0-5]px/)
+  })
+
+  it('keeps core projects and tapes, without TRACE/XGBoost', () => {
+    for (const t of ['Pratyaksh-AI', 'Aurex', 'CyberRepo Hub', 'SIFS Forensics', 'Beyond Evidence', 'OSINT Research']) {
+      expect(desktopJs).toContain(t)
+    }
     expect(indexHtml).toContain('2024/0103322A')
-  })
-
-  it('configures 11 cassette tapes on the shelf with customized project metadata', () => {
-    expect(desktopJs).toContain('Pratyaksh-AI')
-    expect(desktopJs).toContain('Aurex')
-    expect(desktopJs).toContain('CyberRepo Hub')
-    expect(desktopJs).toContain('SIFS Forensics')
-    expect(desktopJs).toContain('Beyond Evidence')
-    expect(desktopJs).toContain('KR Mangalam Univ')
-    expect(desktopJs).toContain('OSINT Research')
-    expect(desktopJs).toContain('JOBS')
-  })
-
-  it('renders Ayush Tyagi on the TV welcome screen stipple', () => {
-    expect(desktopJs).toContain('big:["AYUSH","TYAGI"]')
-    expect(desktopJs).toContain('FORENSICS & SOFTWARE · CH 00')
-  })
-
-  it('configures the IBM PC simulator with Ayush Tyagi profile and Velqore BBS', () => {
-    expect(basicJs).toContain('VELQORE BBS')
-    expect(basicJs).toContain('github.com/Velqore')
-    expect(basicJs).toContain('K.R. Mangalam University')
-  })
-
-  it('verifies all 22 scene submodules are present in public/scene', () => {
-    const requiredFiles = [
-      'desktop.js', 'boot.js', 'desktop.css', 'city/variants/depth.js', 'city/variants/living.js',
-      'city/lib/common.js', 'city/lib/living-shader.js', 'city/lib/night.js', 'city/lib/rain.js',
-      'notepad/notepad.js', 'winframe/winframe.js', 'winframe/charts.js', 'credits/credits.js',
-      'pccase/case.js', 'vcrdoor/vcrdoor.js', 'cdplayer/cdplayer.js', 'calc/calc.js',
-      'pckeys/pckeys.js', 'coffee/coffee.js', 'clock/clock.js', 'touch/touch.js', 'pc/basic.js'
-    ]
-    for (const file of requiredFiles) {
-      const fullPath = path.join(rootDir, 'public/scene', file)
-      expect(fs.existsSync(fullPath)).toBe(true)
+    for (const src of [indexHtml, desktopJs]) {
+      expect(src).not.toContain('XGBoost')
     }
   })
 
-  it('provides crystal clear About and Work text panels with rich descriptions', () => {
-    expect(desktopJs).toContain('function aboutPanel')
-    expect(desktopJs).toContain('Patent application filed')
-    expect(desktopJs).toContain('CyberRepo Hub')
-    expect(desktopJs).toContain('class="desc"')
+  it('resume notebook and radio are wired', () => {
+    expect(desktopJs).toContain('RESUME · OPEN')
+    expect(indexHtml).toContain('data-resume')
+    expect(fs.existsSync(path.join(rootDir, 'public/resume.html'))).toBe(true)
+    expect(fs.existsSync(path.join(rootDir, 'public/scene/resume/resume.js'))).toBe(true)
+    const radio = read('public/scene/cdplayer/cdplayer.js')
+    expect(radio).toContain('Ganga Aarti')
+    expect(radio).toContain('Retro Hindi')
   })
 
-  it('configures lightweight mobile performance optimizations', () => {
-    expect(desktopJs).toContain('msaaSamples=isMobileDev?0:4')
-    expect(desktopJs).toContain('Math.min(innerWidth/2,256)')
-    expect(desktopJs).toContain('cap:on?(level==="smooth"?1.25:1.5):(level==="smooth"?1.5:2)')
+  it('has no unused heavy dependencies', () => {
+    for (const dep of ['react', 'react-dom', 'framer-motion', 'lucide-react']) {
+      expect(pkg.dependencies).not.toHaveProperty(dep)
+    }
+    expect(pkg.dependencies).toHaveProperty('three')
+  })
+
+  it('required scene modules exist', () => {
+    const required = [
+      'desktop.js', 'boot.js', 'desktop.css', 'kashi/kashi.js', 'kashi/curtains-fx.js',
+      'kashi/kashi-texture.js', 'kashi/still.svg', 'city/lib/common.js',
+      'notepad/notepad.js', 'winframe/winframe.js', 'credits/credits.js',
+      'pccase/case.js', 'vcrdoor/vcrdoor.js', 'cdplayer/cdplayer.js', 'calc/calc.js',
+      'pckeys/pckeys.js', 'coffee/coffee.js', 'clock/clock.js', 'touch/touch.js', 'pc/basic.js',
+      'channels/avatar.js', 'channels/pratyaksh.js', 'channels/aurex.js',
+    ]
+    for (const f of required) expect(fs.existsSync(path.join(rootDir, 'public/scene', f)), f).toBe(true)
   })
 })

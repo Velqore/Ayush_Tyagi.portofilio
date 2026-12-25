@@ -1,5 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
+const SCENE_V = "?v=20261225r4"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -104,7 +105,7 @@ const CH_SRC = { pratyaksh: "pratyaksh", aurex: "aurex" };
 const channels = [];
 const NOMUSIC = new Set(["slack","slack/xray","electron","clippy","lmb","lmb/hero","windows95","macintosh"]);
 const chPath = p => NOMUSIC.has(p)?p+".nomusic":p;
-const chLoad = p => import(`./channels/${chPath(p)}.js`).catch(e=>{
+const chLoad = p => import(`./channels/${chPath(p)}.js${SCENE_V}`).catch(e=>{
   if(CHANNEL_BASE) return import(`${CHANNEL_BASE}${chPath(p)}.js`);
   throw e;
 });
@@ -314,7 +315,7 @@ function homeMount(){
 }
 function homeFrame(t){
   if(!homeKey){ homeKey=HOME_PROG;
-    import(new URL("./channels/" + HOME_PROG + ".js", import.meta.url).href).then(m=>{ if(!homeMod&&m.default?.mount) homeMod=m.default; }).catch(e=>console.warn("home program",e)); }
+    import(new URL("./channels/" + HOME_PROG + ".js" + SCENE_V, import.meta.url).href).then(m=>{ if(!homeMod&&m.default?.mount) homeMod=m.default; }).catch(e=>console.warn("home program",e)); }
   if(!homeMod||!state.power) return false;
   if(!homeInst){ const n=performance.now(); if(n-revealT<HOME_DELAY||n-userT<HOME_CUE) return false;   // (no click yet: userT is Infinity, and it waits)
     homeMount(); if(!homeInst) return false;

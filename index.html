@@ -13,9 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" href="/scene/kashi/still.svg" as="image" fetchpriority="high">
-  <link rel="preload" href="/scene/boot.js?v=20261225r2" as="script">
-  <link rel="preload" href="/scene/desktop.css?v=20261225r2" as="style">
-  <link rel="modulepreload" href="/scene/desktop.js?v=20261225r2">
+  <link rel="preload" href="/scene/boot.js?v=20261225r3" as="script">
+  <link rel="preload" href="/scene/desktop.css?v=20261225r3" as="style">
+  <link rel="modulepreload" href="/scene/desktop.js?v=20261225r3">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=VT323&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
   
   <script type="importmap">
@@ -247,8 +247,21 @@
 
   var css = d.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/scene/desktop.css?v=20261225r2";
+  css.href = "/scene/desktop.css?v=20261225r3";
   d.head.appendChild(css);
+
+  function sceneFailed() {
+    var err = d.getElementById("err");
+    if (!err || !err.hidden) return;
+    var still = d.getElementById("still"); if (still) still.remove();
+    err.hidden = false;
+    err.innerHTML = "<div><p style=\"margin:0 0 14px\">Couldn't load the scene.</p>"
+      + "<p style=\"margin:0 0 20px;font-size:17px;opacity:.85\">Check your connection, then try again — or open the resume directly.</p>"
+      + "<button class=\"sound\" id=\"err-retry\" style=\"margin-right:10px\">RETRY</button>"
+      + "<a class=\"sound\" href=\"/resume.pdf\" style=\"text-decoration:none\">RESUME PDF</a></div>";
+    err.querySelector("#err-retry").onclick = function(){
+      var u = new URL(location.href); u.searchParams.set("retry", Date.now().toString(36)); location.href = u.href; };
+  }
 
   var mounted = false;
   function mount() {
@@ -258,14 +271,22 @@
     d.getElementById("bm-root").appendChild(deskContent);
 
     var b = d.createElement("script");
-    b.src = "/scene/boot.js?v=20261225r2";
+    b.src = "/scene/boot.js?v=20261225r3";
     b.async = false;
     d.body.appendChild(b);
 
     var s = d.createElement("script");
     s.type = "module";
-    s.src = "/scene/desktop.js?v=20261225r2";
+    s.src = "/scene/desktop.js?v=20261225r3";
+    s.onerror = sceneFailed;
     d.body.appendChild(s);
+    // Watchdog: if the module graph (three/curtainsjs CDN, stale cache)
+    // fails, desktop.js never runs and the loading screen would hang.
+    // After 75s without a ready scene, offer retry + fallback instead.
+    setTimeout(function(){
+      var gl = d.getElementById("gl"), err = d.getElementById("err");
+      if (gl && !gl.classList.contains("ready") && err && err.hidden) sceneFailed();
+    }, 75000);
   }
 
   css.onload = css.onerror = mount;

@@ -49,7 +49,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
   })
 
   it('TV text is rendered large and clean', () => {
-    expect(desktopJs).toContain('SRC_W=2048, SRC_H=1536')
+    expect(desktopJs).toContain('SRC_W=IS_PHONE_SRC?1536:2048')
     expect(desktopJs).toContain('clean')
     // avatar minimum font must scale with canvas width, no fixed micro-text
     expect(avatarJs).not.toMatch(/font\s*=\s*["'][^"']*\b1[0-5]px/)
@@ -106,5 +106,30 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
       'channels/avatar.js', 'channels/pratyaksh.js', 'channels/aurex.js',
     ]
     for (const f of required) expect(fs.existsSync(path.join(rootDir, 'public/scene', f)), f).toBe(true)
+  })
+
+  it('round 3: warm TV broadcast, reflection off, boats, less-warm room, phone retry', () => {
+    // TV/avatar: approved mockup hierarchy, warm palette, no cold blue
+    for (const t of ['CYBER FORENSICS · DEVELOPER', 'AYUSH', 'TYAGI',
+      'B.Sc. (Hons) Cyber Forensics', 'K.R. Mangalam University · Semester 5',
+      'Patent filed · Pratyaksh-AI', 'SIFS Lab · Beyond Evidence',
+      'Aurex · CyberRepo', '@Velqore · Observation is everything.']) {
+      expect(avatarJs).toContain(t)
+    }
+    expect(avatarJs).not.toContain('#38bdf8')
+    expect(avatarJs).not.toContain('#5eead4')
+    // window: blue reflection killed, diya lift, three moving boats
+    expect(kashiJs).toContain('blueDom')
+    expect(kashiJs).toContain('vec4 boat(')
+    expect(kashiJs).toContain('bMain')
+    expect(kashiJs).toContain('boatT')
+    // room less warm + warm TV glow
+    expect(desktopJs).toContain('c*=vec3(.93,.985,1.07)')
+    expect(desktopJs).toContain('RectAreaLight("#e8a94e"')
+    // phone scene-load: fetch retry, error card with retry, cache-bust version
+    expect(desktopJs).toContain('fetchRetry')
+    expect(desktopJs).toContain('err-retry')
+    expect(indexHtml).toContain('20261225r3')
+    expect(indexHtml).toContain('sceneFailed')
   })
 })

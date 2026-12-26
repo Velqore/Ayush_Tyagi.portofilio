@@ -12,10 +12,10 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r6" as="image" fetchpriority="high">
-  <link rel="preload" href="/scene/boot.js?v=20261226r6" as="script">
-  <link rel="preload" href="/scene/desktop.css?v=20261226r6" as="style">
-  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r6">
+  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r6b" as="image" fetchpriority="high">
+  <link rel="preload" href="/scene/boot.js?v=20261226r6b" as="script">
+  <link rel="preload" href="/scene/desktop.css?v=20261226r6b" as="style">
+  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r6b">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=VT323&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
   
   <script type="importmap">
@@ -36,20 +36,20 @@
   <noscript><style>.bm-fallback{display:block!important}</style></noscript>
 
   <meta name="description" content="Ayush Tyagi — B.Sc. (Hons) Cyber Forensics student (Semester 5) at K.R. Mangalam University. Developer. Observer. Working on forensic AI, questioned documents, cryptography, and open-source systems.">
-  <link rel="canonical" href="https://ayush-tyagi-portfolio.vercel.app/">
-  <meta property="og:url" content="https://ayush-tyagi-portfolio.vercel.app/">
+  <link rel="canonical" href="https://ayushtyagiportfolio.vercel.app/">
+  <meta property="og:url" content="https://ayushtyagiportfolio.vercel.app/">
   <meta property="og:site_name" content="Ayush Tyagi">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Ayush Tyagi — Cyber Forensics &amp; Digital Craft">
   <meta property="og:description" content="A late-90s production workstation by a window overlooking the Kashi ghats and the Ganga at night. Cyber forensics, digital craft, and curious minds.">
-  <meta property="og:image" content="https://ayush-tyagi-portfolio.vercel.app/og.svg">
+  <meta property="og:image" content="https://ayushtyagiportfolio.vercel.app/og.svg">
   <meta property="og:image:alt" content="Kashi ghats at night, golden lights reflecting on the Ganga">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ayush Tyagi — Cyber Forensics &amp; Digital Craft">
-  <meta name="twitter:image" content="https://ayush-tyagi-portfolio.vercel.app/og.svg">
+  <meta name="twitter:image" content="https://ayushtyagiportfolio.vercel.app/og.svg">
   <meta name="twitter:description" content="Personal retro workstation portfolio for Ayush Tyagi (@Velqore).">
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"Person","name":"Ayush Tyagi","alternateName":"Velqore","description":"B.Sc. (Hons) Cyber Forensics student, Semester 5, at K.R. Mangalam University. Developer working on forensic AI, questioned documents, cryptography and open-source systems.","affiliation":{"@type":"CollegeOrUniversity","name":"K.R. Mangalam University"},"sameAs":["https://github.com/Velqore","https://www.linkedin.com/in/ayush-tyagi-96b3b7350"],"email":"mailto:ayushtyagi5544@gmail.com","knowsAbout":["Cyber forensics","Questioned documents","OSINT","Cryptography","Python","JavaScript","Java","Three.js"]}
+  {"@context":"https://schema.org","@type":"Person","name":"Ayush Tyagi","alternateName":"Velqore","url":"https://ayushtyagiportfolio.vercel.app/","description":"B.Sc. (Hons) Cyber Forensics student, Semester 5, at K.R. Mangalam University. Developer working on forensic AI, questioned documents, cryptography and open-source systems.","affiliation":{"@type":"CollegeOrUniversity","name":"K.R. Mangalam University"},"sameAs":["https://github.com/Velqore","https://www.linkedin.com/in/ayush-tyagi-96b3b7350"],"email":"mailto:ayushtyagi5544@gmail.com","knowsAbout":["Cyber forensics","Questioned documents","OSINT","Cryptography","Python","JavaScript","Java","Three.js"]}
   </script>
 </head>
 <body class="home-template">
@@ -73,7 +73,7 @@
 </nav>
 
 <template id="bm-desktop">
-  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r6');"><div class="tv-spill"><i></i></div></div>
+  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r6b');"><div class="tv-spill"><i></i></div></div>
   <div id="osd" aria-hidden="true">
     <div class="tv-scr">
       <div class="tv-pic">
@@ -247,7 +247,7 @@
 
   var css = d.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/scene/desktop.css?v=20261226r6";
+  css.href = "/scene/desktop.css?v=20261226r6b";
   d.head.appendChild(css);
 
   function sceneFailed() {
@@ -271,13 +271,13 @@
     d.getElementById("bm-root").appendChild(deskContent);
 
     var b = d.createElement("script");
-    b.src = "/scene/boot.js?v=20261226r6";
+    b.src = "/scene/boot.js?v=20261226r6b";
     b.async = false;
     d.body.appendChild(b);
 
     var s = d.createElement("script");
     s.type = "module";
-    s.src = "/scene/desktop.js?v=20261226r6";
+    s.src = "/scene/desktop.js?v=20261226r6b";
     s.onerror = sceneFailed;
     d.body.appendChild(s);
     // Watchdog: if the module graph (three/curtainsjs CDN, stale cache)

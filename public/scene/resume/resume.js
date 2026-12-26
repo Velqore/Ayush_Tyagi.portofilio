@@ -19,8 +19,8 @@
 // reduce flag) drops the rise, the cover swing and the flip animation.
 // Round 8: page renders + PDF (~400 KB gzip) load lazily on first open/download,
 // not upfront with the room. Same exact files, just later.
-const loadPages = () => import("./resume-pages.js?v=20261226r8").then(m => m.RESUME_PAGES);
-const loadPdf = () => import("./resume-pdf.js?v=20261226r8").then(m => m.RESUME_PDF_DATA_URI);
+const loadPages = () => import("./resume-pages.js?v=20261226r8b").then(m => m.RESUME_PAGES);
+const loadPdf = () => import("./resume-pdf.js?v=20261226r8b").then(m => m.RESUME_PDF_DATA_URI);
 
 const STYLE_ID = "resume-viewer-style";
 const CSS = `

@@ -1,6 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
-const SCENE_V = "?v=20261226r8"; // bump with index.html: channel modules must not serve stale cache
+const SCENE_V = "?v=20261226r8b"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -23,8 +23,8 @@ import { createMusic, createCDPlayer } from "./cdplayer/cdplayer.js";   // the r
 import { createCalculator } from "./calc/calc.js";   // the desk calculator: a click lifts it, and it works
 import { createPCKeys } from "./pckeys/pckeys.js";   // the old PC's keyboard: the keys you type press its caps
 import { createCoffee } from "./coffee/coffee.js";   // the coffee on the desk: a click is a sip
-import { createResumeViewer } from "./resume/resume.js?v=20261226r8";   // the binder notebook: Ayush's resume
-import { chaptersFor, transcriptFor, CONTACT } from "./work/chapters.js?v=20261226r8"; // round 8: chaptered tapes + contact
+import { createResumeViewer } from "./resume/resume.js?v=20261226r8b";   // the binder notebook: Ayush's resume
+import { chaptersFor, transcriptFor, CONTACT } from "./work/chapters.js?v=20261226r8b"; // round 8: chaptered tapes + contact
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 // the wall clock: a click takes its battery out (clock/clock.js; a room without it keeps its old background, ticking and all)
 let clockMod=null; const clockP=import("./clock/clock.js").then(m=>{ clockMod=m; },e=>console.warn("clock",e));
@@ -478,7 +478,7 @@ canvas.addEventListener("webglcontextlost",()=>{ if(MEM.lost) return; MEM.lost=t
   // card have the next tap or key, instead of taking it to let the visitor in with the sound on)
   try{ A.on=false; firstGesture=false; A.ctx?.suspend(); }catch{}
   try{ if(gated){ gated=false; removeEventListener("click",gateClick,true); removeEventListener("keydown",gateKey,true); } }catch{}
-  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r8";
+  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r8b";
   d.id="lost"; d.setAttribute("role","alert");
   d.style.cssText="position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;font-family:var(--osd);font-size:22px;color:var(--ink);text-align:center;text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000,0 0 9px rgba(0,0,0,.8)";
   d.style.background=`linear-gradient(rgba(7,8,13,.62),rgba(7,8,13,.62)),url("${still}") 50% 50%/auto 100% no-repeat #07080d`;
@@ -1954,13 +1954,20 @@ function stepPC(now){
 // wall, same overall grid footprint, same warm dim room light — clear temple
 // pictures with small captions. Atlas loads lazily after the room; originals
 // hide only once the new cards are ready, so the wall is never blank.
+const WALL_CARD_MATS=[], WALL_TINT_ON=new THREE.Color(0xb09472), WALL_TINT_OFF=new THREE.Color(0x554636);
+let wallTintLevel=-1;
+function wallTint(k=DESK.k,f=FLOOR.k){   // cards sit in the room's lamp light, not daylight: warm/dim with lamps on, darker with them off
+  const level=Math.min(1,.18+.82*Math.max(k,f*.75));
+  if(Math.abs(level-wallTintLevel)<.001) return; wallTintLevel=level;
+  for(const m of WALL_CARD_MATS) m.color.lerpColors(WALL_TINT_OFF,WALL_TINT_ON,level).multiplyScalar(m.userData.vary);
+}
 function setupJyotirlingaWall(root){
   const cards=[]; root.traverse(o=>{ if(o.isMesh&&/^postcard_\d+$/.test(o.name)) cards.push(o); });
   if(!cards.length) return;
   scene.updateMatrixWorld(true);
   const bounds=new THREE.Box3(); cards.forEach(o=>bounds.expandByObject(o,true));
   const size=bounds.getSize(new THREE.Vector3()), centre=bounds.getCenter(new THREE.Vector3());
-  import("./wall/jyotirlinga-atlas.js?v=20261226r8").then(async m=>{
+  import("./wall/jyotirlinga-atlas.js?v=20261226r8b").then(async m=>{
     const img=new Image(); img.src=m.JYOTIRLINGA_ATLAS_DATA_URI; await img.decode();
     const base=new THREE.Texture(img); base.colorSpace=THREE.SRGBColorSpace;
     base.anisotropy=renderer.capabilities.getMaxAnisotropy(); base.needsUpdate=true;
@@ -1971,7 +1978,8 @@ function setupJyotirlingaWall(root){
       const col=i%cols, row=(i/cols)|0;
       const tex=base.clone(); tex.needsUpdate=true;
       tex.repeat.set(1/cols,1/rows); tex.offset.set(col/cols,1-(row+1)/rows);
-      const mat=new THREE.MeshBasicMaterial({map:tex,color:0xd8c6a8});
+      const mat=new THREE.MeshBasicMaterial({map:tex,color:0xb09472});
+      mat.userData.vary=.96+((i*29)%5)*.01; WALL_CARD_MATS.push(mat);
       const card=new THREE.Mesh(new THREE.PlaneGeometry(cw,ch),mat);
       card.name="jyotirlinga_"+String(i+1).padStart(2,"0");
       // left wall: plane faces +x, its width runs along z (mirrored so order reads left-to-right from the room)
@@ -1979,7 +1987,7 @@ function setupJyotirlingaWall(root){
       card.rotation.set(0,Math.PI/2,((i*37)%5-2)*.006);
       group.add(card);
     }
-    scene.add(group);
+    scene.add(group); wallTintLevel=-1; wallTint();
     cards.forEach(o=>{ o.visible=false; });
     window.__scene && (window.__scene.jyotirlinga={group,bounds:{min:bounds.min.toArray(),max:bounds.max.toArray()},count:12});
   }).catch(e=>console.warn("jyotirlinga wall",e));
@@ -3094,7 +3102,7 @@ function lampFrame(dt){
   for(const L of [DESK,FLOOR]){
     if(L.k!==L.target) L.k=L.target>L.k?Math.min(1,L.k+dt/.07):Math.max(0,L.k-dt*(L.k>.3?6:2));
     L.eye+=(L.k-L.eye)*Math.min(1,dt*(L.k>L.eye?1.4:.45)); }
-  const k=DESK.k, f=FLOOR.k;
+  const k=DESK.k, f=FLOOR.k; wallTint(k,f);
   if(LAMP_K.value===k&&FLOOR_K.value===f&&DESK.eyeSet===DESK.eye&&FLOOR.eyeSet===FLOOR.eye) return; DESK.eyeSet=DESK.eye; FLOOR.eyeSet=FLOOR.eye;
   LAMP_K.value=k; lampSpot.intensity=3.4*k; lampFill.intensity=.5*k; lampSpot.shadow.autoUpdate=k>0;
   if(DESK.bulb){ DESK.bulb.emissiveIntensity=4*k*k; DESK.bulb.emissive.setRGB(1,.35+.42*k,.1+.39*k); DESK.bulb.color.setScalar(.25+.75*k); }

@@ -130,7 +130,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     // phone scene-load: fetch retry, error card with retry, cache-bust version
     expect(desktopJs).toContain('fetchRetry')
     expect(desktopJs).toContain('err-retry')
-    expect(indexHtml).toContain('20261226r8')
+    expect(indexHtml).toContain('20261226r8b')
     expect(desktopJs).toContain('SCENE_V') // channel modules cache-busted
     expect(indexHtml).toContain('sceneFailed')
   })
@@ -142,7 +142,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     expect(indexHtml).toContain('curtainsjs@8.1.3/+esm')
     expect(indexHtml).toContain('serviceWorker')
     expect(fs.existsSync(path.join(rootDir, 'public/sw.js'))).toBe(true)
-    expect(read('public/sw.js')).toContain('20261226r8')
+    expect(read('public/sw.js')).toContain('20261226r8b')
     expect(indexHtml).toContain('text=1')
     expect(indexHtml).toContain('Skills, with proof')
     const chapters = read('public/scene/work/chapters.js')

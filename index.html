@@ -12,10 +12,10 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r8" as="image" fetchpriority="high">
-  <link rel="preload" href="/scene/boot.js?v=20261226r8" as="script">
-  <link rel="preload" href="/scene/desktop.css?v=20261226r8" as="style">
-  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r8">
+  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r8b" as="image" fetchpriority="high">
+  <link rel="preload" href="/scene/boot.js?v=20261226r8b" as="script">
+  <link rel="preload" href="/scene/desktop.css?v=20261226r8b" as="style">
+  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r8b">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,400..900&family=VT323&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
   
   <script type="importmap">
@@ -92,7 +92,7 @@
 </nav>
 
 <template id="bm-desktop">
-  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r8');"><div class="tv-spill"><i></i></div></div>
+  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r8b');"><div class="tv-spill"><i></i></div></div>
   <div id="osd" aria-hidden="true">
     <div class="tv-scr">
       <div class="tv-pic">
@@ -277,7 +277,7 @@
 
   var css = d.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/scene/desktop.css?v=20261226r8";
+  css.href = "/scene/desktop.css?v=20261226r8b";
   d.head.appendChild(css);
 
   function sceneFailed() {
@@ -301,13 +301,13 @@
     d.getElementById("bm-root").appendChild(deskContent);
 
     var b = d.createElement("script");
-    b.src = "/scene/boot.js?v=20261226r8";
+    b.src = "/scene/boot.js?v=20261226r8b";
     b.async = false;
     d.body.appendChild(b);
 
     var s = d.createElement("script");
     s.type = "module";
-    s.src = "/scene/desktop.js?v=20261226r8";
+    s.src = "/scene/desktop.js?v=20261226r8b";
     s.onerror = sceneFailed;
     d.body.appendChild(s);
     // Watchdog: if the module graph (three/curtainsjs CDN, stale cache)

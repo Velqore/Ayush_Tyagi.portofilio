@@ -3,7 +3,7 @@
 // update can never serve a stale room. Code: stale-while-revalidate (fresh
 // copy fetched in background). Immutable external room assets + images:
 // cache-first. HTML: network-first. Videos: never cached (large, streamed).
-const CACHE = "ayush-room-20261226r8";
+const CACHE = "ayush-room-20261226r8b";
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) =>

@@ -243,3 +243,14 @@ body.debug .hud:not(.top){display:none}
 
 /* theme: keep hidden overlays hidden */
 [hidden]{display:none!important}
+
+/* round 8: chapter card + contact card (warm, matches room; additive HUD) */
+#chapters{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:8;max-width:min(420px,calc(100vw - 36px))}
+#contact-card{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;width:min(380px,calc(100vw - 36px))}
+.chap-toggle{pointer-events:auto;font:inherit;font-family:var(--osd);font-size:18px;letter-spacing:.06em;color:var(--ink);background:rgba(28,20,12,.72);border:1px solid rgba(232,179,75,.55);border-radius:999px;padding:6px 16px 5px;cursor:pointer;backdrop-filter:blur(8px)}
+.chap-card{margin-top:10px;background:rgba(24,17,10,.88);border:1px solid rgba(232,179,75,.45);border-radius:12px;padding:16px 18px;color:#f3ead6;font-size:15px;line-height:1.55;max-height:52dvh;overflow:auto;backdrop-filter:blur(10px)}
+.chap-card h3{margin:0 0 10px;font-family:var(--osd);letter-spacing:.08em;color:#e8b34b}
+.chap-card ol{margin:0;padding-left:20px}.chap-card li{margin:0 0 8px}
+.chap-card strong{color:#e8b34b;margin-right:8px}
+.chap-card a{color:#ffd9a0}.chap-card summary{cursor:pointer;color:#e8b34b}
+@media (max-width:760px){#chapters{left:10px;bottom:calc(64px + env(safe-area-inset-bottom,0px))}}

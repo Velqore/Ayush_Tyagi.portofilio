@@ -72,7 +72,10 @@ const PROGRAMS = ["about", "online", "options", "posts", "linkedin"]; // what ru
 const CP437 = "\u0000☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ╱╲";
 const U2C = new Map();
 for (let i = CP437.length - 1; i >= 0; i--) U2C.set(CP437[i], i);
-const cp = c => { const v = U2C.get(c); return v === undefined ? 63 : v; };
+// Unicode punctuation the IBM font never had -> nearest CP437 glyph (else it renders as "?"):
+// curly quotes to straight, em dash to the box-drawing rule, en dash to hyphen, ellipsis to full stop.
+const PUNCT = { "‘": "'", "’": "'", "“": '"', "”": '"', "—": "─", "–": "-", "…": ".", "↗": "↑", "\u00a0": " " };
+const cp = c => { const v = U2C.get(PUNCT[c] || c); return v === undefined ? 63 : v; };
 
 // 9-bit row masks (bit 8 = leftmost). Line-drawing glyphs C0-DF repeat column 8 into column 9.
 const GL = (() => {

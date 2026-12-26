@@ -130,7 +130,7 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     // phone scene-load: fetch retry, error card with retry, cache-bust version
     expect(desktopJs).toContain('fetchRetry')
     expect(desktopJs).toContain('err-retry')
-    expect(indexHtml).toContain('20261226r6')
+    expect(indexHtml).toContain('20261226r6b')
     expect(desktopJs).toContain('SCENE_V') // channel modules cache-busted
     expect(indexHtml).toContain('sceneFailed')
   })

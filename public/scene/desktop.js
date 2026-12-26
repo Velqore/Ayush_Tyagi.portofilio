@@ -1,6 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
-const SCENE_V = "?v=20261226r6"; // bump with index.html: channel modules must not serve stale cache
+const SCENE_V = "?v=20261226r6b"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -453,7 +453,7 @@ canvas.addEventListener("webglcontextlost",()=>{ if(MEM.lost) return; MEM.lost=t
   // card have the next tap or key, instead of taking it to let the visitor in with the sound on)
   try{ A.on=false; firstGesture=false; A.ctx?.suspend(); }catch{}
   try{ if(gated){ gated=false; removeEventListener("click",gateClick,true); removeEventListener("keydown",gateKey,true); } }catch{}
-  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r6";
+  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r6b";
   d.id="lost"; d.setAttribute("role","alert");
   d.style.cssText="position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;font-family:var(--osd);font-size:22px;color:var(--ink);text-align:center;text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000,0 0 9px rgba(0,0,0,.8)";
   d.style.background=`linear-gradient(rgba(7,8,13,.62),rgba(7,8,13,.62)),url("${still}") 50% 50%/auto 100% no-repeat #07080d`;
@@ -1748,7 +1748,7 @@ function pcMonFrame(now){
 // the PC runs BASIC (pc/basic.js). DOS and a dial-up BBS (pc/dos.js, pc/bbs.js, the same mount API) were in Options
 // until Felix took the picker out (00:29Z)
 function pcLoad(start){
-  import(new URL("./pc/",import.meta.url).href+"basic.js").then(m=>{ PC.mod=m.default; pcMount(start); }).catch(e=>console.warn("pc",e));
+  import(new URL("./pc/",import.meta.url).href+"basic.js"+SCENE_V).then(m=>{ PC.mod=m.default; pcMount(start); }).catch(e=>console.warn("pc",e));
 }
 // a link on the PC (About's words, its Links list) opens as a real link, clicked inside the click or key press that chose it:
 // the artifact frame and popup blockers treat that as the visitor's own click, where window.open is often refused

@@ -130,8 +130,29 @@ describe('Ayush Tyagi Kashi Workstation Portfolio', () => {
     // phone scene-load: fetch retry, error card with retry, cache-bust version
     expect(desktopJs).toContain('fetchRetry')
     expect(desktopJs).toContain('err-retry')
-    expect(indexHtml).toContain('20261226r6b')
+    expect(indexHtml).toContain('20261226r8b')
     expect(desktopJs).toContain('SCENE_V') // channel modules cache-busted
     expect(indexHtml).toContain('sceneFailed')
+  })
+
+  it('round 8: lazy resume, chapters, contact, text mode, SW, jyotirlinga wall', () => {
+    const resume = read('public/scene/resume/resume.js')
+    expect(resume).not.toContain('from "./resume-pages.js"')
+    expect(resume).toContain('import("./resume-pages.js')
+    expect(indexHtml).toContain('curtainsjs@8.1.3/+esm')
+    expect(indexHtml).toContain('serviceWorker')
+    expect(fs.existsSync(path.join(rootDir, 'public/sw.js'))).toBe(true)
+    expect(read('public/sw.js')).toContain('20261226r8b')
+    expect(indexHtml).toContain('text=1')
+    expect(indexHtml).toContain('Skills, with proof')
+    const chapters = read('public/scene/work/chapters.js')
+    for (const t of ['Problem', 'Built', 'Transcript', 'ayushtyagi5544@gmail.com']) {
+      expect(chapters + desktopJs).toContain(t)
+    }
+    expect(desktopJs).toContain('renderChapters')
+    expect(desktopJs).toContain('PHONE · CONTACT')
+    expect(fs.existsSync(path.join(rootDir, 'public/scene/wall/jyotirlinga-atlas.js'))).toBe(true)
+    expect(desktopJs).toContain('jyotirlinga')
+    expect(fs.existsSync(path.join(rootDir, 'public/og.svg'))).toBe(true)
   })
 })

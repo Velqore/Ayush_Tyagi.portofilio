@@ -17,8 +17,10 @@
 // arrow keys. Click the page itself to zoom in (drag to pan, click
 // again to zoom out). Esc closes. prefers-reduced-motion (or the room's
 // reduce flag) drops the rise, the cover swing and the flip animation.
-import { RESUME_PDF_DATA_URI } from "./resume-pdf.js";
-import { RESUME_PAGES } from "./resume-pages.js";
+// Round 8: page renders + PDF (~400 KB gzip) load lazily on first open/download,
+// not upfront with the room. Same exact files, just later.
+const loadPages = () => import("./resume-pages.js?v=20261226r8b").then(m => m.RESUME_PAGES);
+const loadPdf = () => import("./resume-pdf.js?v=20261226r8b").then(m => m.RESUME_PDF_DATA_URI);
 
 const STYLE_ID = "resume-viewer-style";
 const CSS = `
@@ -231,7 +233,7 @@ let pdfBlobUrl = null;
 async function resolvePdf(pdfUrl) {
   if (await probePdf(pdfUrl)) return pdfUrl;
   if (!pdfBlobUrl) {
-    const b64 = RESUME_PDF_DATA_URI.split(",", 2)[1];
+    const b64 = (await loadPdf()).split(",", 2)[1];
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   }
@@ -367,9 +369,11 @@ export function createResumeViewer(options = {}) {
 
     // Page 1 on the leaf's front (and faintly showing through its back),
     // page 2 on the base page underneath.
-    overlay.querySelector(".resume-leaf-front img").src = RESUME_PAGES[0];
-    overlay.querySelector(".resume-leaf-back img").src = RESUME_PAGES[0];
-    overlay.querySelector(".resume-base-right img").src = RESUME_PAGES[1];
+    loadPages().then(pages => {
+      overlay.querySelector(".resume-leaf-front img").src = pages[0];
+      overlay.querySelector(".resume-leaf-back img").src = pages[0];
+      overlay.querySelector(".resume-base-right img").src = pages[1];
+    }).catch(e => console.warn("resume pages", e));
 
     overlay.addEventListener("pointerdown", (e) => {
       if (e.target === overlay) close(); // a press on the dim room, not the notebook

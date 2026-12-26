@@ -1,6 +1,6 @@
 // Ayush Tyagi portfolio room. Window view: Kashi ghats at night (scene/kashi/).
 const CHANNEL_BASE = (window.__BM && window.__BM.assetBase) ? window.__BM.assetBase + "channels/" : new URL("./channels/", import.meta.url).href;
-const SCENE_V = "?v=20261226r6b"; // bump with index.html: channel modules must not serve stale cache
+const SCENE_V = "?v=20261226r8b"; // bump with index.html: channel modules must not serve stale cache
 const SCENE_BASE = (window.__BM && window.__BM.assetBase) || new URL("./", import.meta.url).href;
 // start page: the #hash, or (room on every page) the page this URL stands for
 const BM_HASH = () => location.hash.slice(1) || (window.__BM && window.__BM.pageAt ? window.__BM.pageAt(location.pathname) : "");
@@ -23,7 +23,8 @@ import { createMusic, createCDPlayer } from "./cdplayer/cdplayer.js";   // the r
 import { createCalculator } from "./calc/calc.js";   // the desk calculator: a click lifts it, and it works
 import { createPCKeys } from "./pckeys/pckeys.js";   // the old PC's keyboard: the keys you type press its caps
 import { createCoffee } from "./coffee/coffee.js";   // the coffee on the desk: a click is a sip
-import { createResumeViewer } from "./resume/resume.js";   // the binder notebook: Ayush's resume
+import { createResumeViewer } from "./resume/resume.js?v=20261226r8b";   // the binder notebook: Ayush's resume
+import { chaptersFor, transcriptFor, CONTACT } from "./work/chapters.js?v=20261226r8b"; // round 8: chaptered tapes + contact
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 // the wall clock: a click takes its battery out (clock/clock.js; a room without it keeps its old background, ticking and all)
 let clockMod=null; const clockP=import("./clock/clock.js").then(m=>{ clockMod=m; },e=>console.warn("clock",e));
@@ -213,6 +214,30 @@ let chPaused=false;
 function chPause(p){ p=p||document.hidden; /* a hidden tab never plays: it gets no frames */ if(!chInst||p===chPaused) return; chPaused=p; chLastT=0; chInput({type:p?"stop":"play"}); }
 // a tape's name and words on the card are TAPES' (one sentence, one link); its channel brings the picture, the shell and the spine
 function tapeInfo(i){ const t=TAPES[i]||{t:"",y:"",d:""}; return {t:t.t,y:t.y,d:t.d,links:t.link?[t.link]:[]}; }
+// round 8: chapter card (Problem→Built→How→Tech→Role→Result + transcript + links)
+let chaptersOpen=false;
+function renderChapters(){
+  const el=document.getElementById("chapters"); if(!el) return;
+  const tape=state.tape>=0?TAPES[state.tape]:null, ch=tape&&chaptersFor(tape);
+  if(state.page!=="work"||!ch){ el.hidden=true; return; }
+  el.hidden=false;
+  el.innerHTML=`<button type="button" class="chap-toggle" aria-expanded="${chaptersOpen}">${chaptersOpen?"HIDE":"CHAPTERS"} · ${tape.t.toUpperCase()}</button>`
+    +(chaptersOpen?`<div class="chap-card" role="region" aria-label="${tape.t} chapters"><ol>${ch.map(([k,v])=>`<li><strong>${k}</strong><span>${v}</span></li>`).join("")}</ol>`
+    +`<details><summary>Transcript</summary><p>${transcriptFor(tape)}</p></details>`
+    +(tape.link?`<p><a href="${tape.link[1]}" target="_blank" rel="noopener">${tape.link[0]} ↗</a></p>`:"")+`</div>`:"");
+  el.querySelector(".chap-toggle").onclick=()=>{ chaptersOpen=!chaptersOpen; renderChapters(); };
+}
+function toggleContact(force){
+  const el=document.getElementById("contact-card"); if(!el) return;
+  const show=force!=null?force:el.hidden;
+  el.hidden=!show;
+  if(show) el.innerHTML=`<div class="chap-card" role="dialog" aria-label="Contact Ayush Tyagi"><h3>Contact</h3>`
+    +CONTACT.map(([k,v,u])=>`<p><strong>${k}</strong> <a href="${u}" ${u.startsWith("http")?'target="_blank" rel="noopener"':""}>${v} ↗</a></p>`).join("")
+    +`<button type="button" class="chap-toggle" id="contact-online">GO ONLINE</button> <button type="button" class="chap-toggle" id="contact-close">CLOSE</button></div>`;
+  const on=document.getElementById("contact-online"), cl=document.getElementById("contact-close");
+  if(on) on.onclick=()=>{ toggleContact(false); go("online"); };
+  if(cl) cl.onclick=()=>toggleContact(false);
+}
 let chLastT=0;
 // The home program. At home with no tape in, the TV plays the welcome tape (channels/intro.js, made by vhs-tv/voices).
 // The room opens on the title card, and the tape comes in HOME_DELAY after the room
@@ -453,7 +478,7 @@ canvas.addEventListener("webglcontextlost",()=>{ if(MEM.lost) return; MEM.lost=t
   // card have the next tap or key, instead of taking it to let the visitor in with the sound on)
   try{ A.on=false; firstGesture=false; A.ctx?.suspend(); }catch{}
   try{ if(gated){ gated=false; removeEventListener("click",gateClick,true); removeEventListener("keydown",gateKey,true); } }catch{}
-  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r6b";
+  const d=document.createElement("div"), p=document.createElement("p"), b=document.createElement("button"), still="/scene/kashi/still.svg?v=20261226r8b";
   d.id="lost"; d.setAttribute("role","alert");
   d.style.cssText="position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;font-family:var(--osd);font-size:22px;color:var(--ink);text-align:center;text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000,0 0 9px rgba(0,0,0,.8)";
   d.style.background=`linear-gradient(rgba(7,8,13,.62),rgba(7,8,13,.62)),url("${still}") 50% 50%/auto 100% no-repeat #07080d`;
@@ -1151,7 +1176,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
     else if((m=n.match(/^knob_(\d)_mark/))){ marks.push([o,+m[1]]); }
     else if((m=n.match(/^tape_(?:[a-z]+_)?(\d)/))){ const j=+m[1]; if(!tapeParts.has(j)) tapeParts.set(j,[]); tapeParts.get(j).push(o); }   // one digit: Blender's .001 copies arrive as tape_hub_4001
     else if(n.startsWith("remote")){ interact.set(o,{kind:"remote",label:"REMOTE · NEXT"}); }
-    else if(/^gear_phone(?!_line)/.test(n)){ interact.set(o,{kind:"phone",label:"PHONE · GO ONLINE"}); }
+    else if(/^gear_phone(?!_line)/.test(n)){ interact.set(o,{kind:"phone",label:"PHONE · CONTACT"}); }
     else if(/^gear_discman(~\d+)?$/.test(n)){ interact.set(o,{kind:"cd",label:"RADIO · TUNE"}); cdParts.push(o); }   // the CD player: the room's music
     else if((m=n.match(/^vcr_btn_(\d)/))){ interact.set(o,{kind:"vcr",i:+m[1],label:["PLAY","STOP","REW","FF","REC"][+m[1]]}); o.userData.home=o.position.clone(); }
     else if(n.startsWith("vcr_door")&&!n.includes("line")){ vcrDoor=o; interact.set(o,{kind:"eject",label:"EJECT"}); }
@@ -1171,6 +1196,7 @@ loadScene(gltf=>osdPaint(2).then(()=>clockP).then(()=>{
   if(!PC.mesh) prints.forEach(o=>o.visible=false);   // v5 scenes (no old PC yet) printed their gear labels in German; v6 prints them in English
   restProps(root);
   setupResume(root);   // the binder notebook is the resume
+  setupJyotirlingaWall(root);   // round 8: 12 Jyotirlinga postcards replace the faded wall pictures
   // Work's card: the yellow pad (it also moves the pencil and the glasses off it, over to the A4 sheets)
   notepad=createNotepad(THREE,{scene,root,interact,view:()=>view,reduce,fonts:fontsReady,anisotropy:renderer.capabilities.getMaxAnisotropy(),
     content:()=>({tape:state.tape,st:state.tapeState,tapes:TAPES.map((_,i)=>tapeInfo(i)),exp:EXP,edu:EDU,jobs:JOBS}),audio:()=>A.on&&A.ctx?{ctx:A.ctx,out:A.master}:null});
@@ -1922,6 +1948,51 @@ function stepPC(now){
   else if(changed||PC.fresh){ PC.fresh=false; PC.tctx.drawImage(PC.cv,PC_MX*PC_TW,PC_MY*PC_TH,PC_TW*(1-2*PC_MX),PC_TH*(1-2*PC_MY)); PC.tex.needsUpdate=true; }
 }
 
+// ======================================================================= 12 Jyotirlinga wall postcards (round 8)
+// The external room carries 20 faded landscape postcards (postcard_01..20 on the
+// left wall, under the clock). Ayush asked for all 12 Jyotirlingas instead: same
+// wall, same overall grid footprint, same warm dim room light — clear temple
+// pictures with small captions. Atlas loads lazily after the room; originals
+// hide only once the new cards are ready, so the wall is never blank.
+const WALL_CARD_MATS=[], WALL_TINT_ON=new THREE.Color(0xb09472), WALL_TINT_OFF=new THREE.Color(0x554636);
+let wallTintLevel=-1;
+function wallTint(k=DESK.k,f=FLOOR.k){   // cards sit in the room's lamp light, not daylight: warm/dim with lamps on, darker with them off
+  const level=Math.min(1,.18+.82*Math.max(k,f*.75));
+  if(Math.abs(level-wallTintLevel)<.001) return; wallTintLevel=level;
+  for(const m of WALL_CARD_MATS) m.color.lerpColors(WALL_TINT_OFF,WALL_TINT_ON,level).multiplyScalar(m.userData.vary);
+}
+function setupJyotirlingaWall(root){
+  const cards=[]; root.traverse(o=>{ if(o.isMesh&&/^postcard_\d+$/.test(o.name)) cards.push(o); });
+  if(!cards.length) return;
+  scene.updateMatrixWorld(true);
+  const bounds=new THREE.Box3(); cards.forEach(o=>bounds.expandByObject(o,true));
+  const size=bounds.getSize(new THREE.Vector3()), centre=bounds.getCenter(new THREE.Vector3());
+  import("./wall/jyotirlinga-atlas.js?v=20261226r8b").then(async m=>{
+    const img=new Image(); img.src=m.JYOTIRLINGA_ATLAS_DATA_URI; await img.decode();
+    const base=new THREE.Texture(img); base.colorSpace=THREE.SRGBColorSpace;
+    base.anisotropy=renderer.capabilities.getMaxAnisotropy(); base.needsUpdate=true;
+    const cols=4, rows=3, gap=.012;
+    const cw=(size.z-gap*(cols-1))/cols, ch=(size.y-gap*(rows-1))/rows;
+    const group=new THREE.Group(); group.name="jyotirlinga_wall";
+    for(let i=0;i<12;i++){
+      const col=i%cols, row=(i/cols)|0;
+      const tex=base.clone(); tex.needsUpdate=true;
+      tex.repeat.set(1/cols,1/rows); tex.offset.set(col/cols,1-(row+1)/rows);
+      const mat=new THREE.MeshBasicMaterial({map:tex,color:0xb09472});
+      mat.userData.vary=.96+((i*29)%5)*.01; WALL_CARD_MATS.push(mat);
+      const card=new THREE.Mesh(new THREE.PlaneGeometry(cw,ch),mat);
+      card.name="jyotirlinga_"+String(i+1).padStart(2,"0");
+      // left wall: plane faces +x, its width runs along z (mirrored so order reads left-to-right from the room)
+      card.position.set(bounds.max.x+.003, bounds.max.y-ch/2-row*(ch+gap), bounds.max.z-cw/2-col*(cw+gap));
+      card.rotation.set(0,Math.PI/2,((i*37)%5-2)*.006);
+      group.add(card);
+    }
+    scene.add(group); wallTintLevel=-1; wallTint();
+    cards.forEach(o=>{ o.visible=false; });
+    window.__scene && (window.__scene.jyotirlinga={group,bounds:{min:bounds.min.toArray(),max:bounds.max.toArray()},count:12});
+  }).catch(e=>console.warn("jyotirlinga wall",e));
+}
+
 // ======================================================================= Mahadev painting on the wall
 {
   const posterTex=texL.load("/scene/tex/poster.jpg");
@@ -2512,7 +2583,7 @@ function renderPanel(page){
     b.onfocus=()=>{ if(!padOn()||state.page!=="work"||state.sheet) return; notepad.focus(+b.dataset.tape); if(workHidden) workCard(true); }; b.onblur=()=>notepad?.focus(-1); });
   if(keep) body.querySelector(keep)?.focus();
 }
-function refreshWork(){ notepad?.redraw(); if(state.page==="work"&&!state.sheet&&!panel.hidden) renderPanel("work"); }
+function refreshWork(){ renderChapters(); notepad?.redraw(); if(state.page==="work"&&!state.sheet&&!panel.hidden) renderPanel("work"); }
 function live(msg){ const el=$("#live"); el.textContent=""; setTimeout(()=>el.textContent=msg,60); }
 function aboutPanel(){
   return `<div class="about-hero">
@@ -2620,7 +2691,7 @@ function workPanel(){
   const lists=`<div class="sec">EXPERIENCE (INTERNSHIPS)</div><ul class="list">${ids.slice(0,EXP).map(row).join("")}</ul><div class="sec">EDUCATION</div><ul class="list">${ids.slice(EXP,JOBS).map(row).join("")}</ul><div class="sec">SELECTED PROJECTS</div><ul class="list">${ids.slice(JOBS).map(row).join("")}</ul>`;
   const cur=state.tape>=0?tapeInfo(state.tape):null;
   const st={playing:"NOW PLAYING",loading:"LOADING",stopped:"STOPPED",ejecting:"EJECTING"}[state.tapeState]||"IN THE VCR";
-  return (cur?`<div class="detail"><div class="m">${st} · TAPE ${String(state.tape+1).padStart(2,"0")}</div><h3>${esc(cur.t)}</h3><div class="m">${esc(cur.y)}</div><p>${esc(cur.d)}</p>${cur.links.map(l=>`<p><a href="${l[1]}" target="_blank" rel="noopener">${esc(l[0])} ↗</a></p>`).join("")}</div>`:"")+lists;
+  return (cur?`<div class="detail"><div class="m">${st} · TAPE ${String(state.tape+1).padStart(2,"0")}</div><h3>${esc(cur.t)}</h3><div class="m">${esc(cur.y)}</div><p>${esc(cur.d)}</p>${cur.links.map(l=>`<p><a href="${l[1]}" target="_blank" rel="noopener">${esc(l[0])} ↗</a></p>`).join("")}${(()=>{const ch=chaptersFor(TAPES[state.tape]);return ch?`<ol class="chap-list">${ch.map(([k,v])=>`<li><strong>${esc(k)}</strong> ${esc(v)}</li>`).join("")}</ol><details><summary>Transcript</summary><p>${esc(transcriptFor(TAPES[state.tape]))}</p></details>`:"";})()}</div>`:"")+lists;
 }
 // HIDE and SHOW CARD are Work and About's card switch.
 let aboutHidden=false;
@@ -2927,7 +2998,7 @@ function act(hit){
   else if(info.kind==="coffee"){ coffee?.sip(); if(!tip.hidden) tip.textContent=info.label; }   // a sip (the tip says when it's empty)
   else if(info.kind==="clock"){ clock?.toggle(); if(clock&&!tip.hidden) tip.textContent=clock.tip(); }   // the battery out, or back in (the tip says which is next)
   else if(info.kind==="calc"){ if(calc&&!calc.up) calc.lift(); }   // the calculator: up it comes
-  else if(info.kind==="phone"){ click("button",.05); go("online"); }   // the line the PC's modem dials out on
+  else if(info.kind==="phone"){ click("button",.05); toggleContact(); }   // round 8: telephone = contact card (email/LinkedIn/GitHub, then Online)
   else if(info.kind==="pc"){ if(atPC(state.page)||PC.zoom) pcTap(pickUV); else pcVisit(); }
   else if(info.kind==="pcmon"){ pressAnim(hit,.0025); click("button",-.45); pcMonitor(!PC.mon.on); if(!tip.hidden) tip.textContent=PC.mon.on?"MONITOR OFF":"MONITOR ON"; }
   else if(info.kind==="power"){ pressAnim(buttons.power,.003); setPower(!state.power); }
@@ -3031,7 +3102,7 @@ function lampFrame(dt){
   for(const L of [DESK,FLOOR]){
     if(L.k!==L.target) L.k=L.target>L.k?Math.min(1,L.k+dt/.07):Math.max(0,L.k-dt*(L.k>.3?6:2));
     L.eye+=(L.k-L.eye)*Math.min(1,dt*(L.k>L.eye?1.4:.45)); }
-  const k=DESK.k, f=FLOOR.k;
+  const k=DESK.k, f=FLOOR.k; wallTint(k,f);
   if(LAMP_K.value===k&&FLOOR_K.value===f&&DESK.eyeSet===DESK.eye&&FLOOR.eyeSet===FLOOR.eye) return; DESK.eyeSet=DESK.eye; FLOOR.eyeSet=FLOOR.eye;
   LAMP_K.value=k; lampSpot.intensity=3.4*k; lampFill.intensity=.5*k; lampSpot.shadow.autoUpdate=k>0;
   if(DESK.bulb){ DESK.bulb.emissiveIntensity=4*k*k; DESK.bulb.emissive.setRGB(1,.35+.42*k,.1+.39*k); DESK.bulb.color.setScalar(.25+.75*k); }
@@ -3202,6 +3273,7 @@ addEventListener("keydown",e=>{
   else if(k==="c"){ e.preventDefault(); pcHeld=e.code||e.key; gesture(); pcKey(); }   // (the letter stays out of the PC: pcHeld)
   else if(k==="n"){ if(state.page==="work"&&!state.sheet){ gesture(); workCard(workHidden); } }
   else if(k==="r"&&!e.repeat){ gesture(); resumeOpen(); }   // R: the resume
+  else if(k==="t"&&!e.repeat){ location.href="/?text=1"; }   // T: text/accessibility version
   else if(k==="escape"){ if(state.sheet) closeSheet(); else if(calc?.up) calc.lower(); else if(PC.zoom) pcExit(); else if(zoomed) toggleZoom(); else if(padUp()) workCard(false); else if(state.page!=="home") go("home"); }   // a sheet can lie over the PC: it goes first
 });
 
@@ -3432,7 +3504,7 @@ function frame(now){
   if(sec!==lastSec){ lastSec=sec; drawVFD(); }
 }
 requestAnimationFrame(frame);
-window.__scene={gesture,get cycle(){ return CYC; },cycNext,cycOff,cycLen,get userT(){ return userT; },get coffee(){ return coffee; },get clock(){ return clock; },MON,tvButton,DESK,setDesk,deskMaps,FLOOR,setFloor,scene,get city(){ return city; },get kashi(){ return city; },camera,view,OBST,LAMP,FADES,keepInRoom,controls,renderer,state,go,chooseTape,setPower,ANCHOR,frameFor,DBG,setDebug,THREE,chCanvas,chPause,chStart,chStop,channels,CH_IDS,tapeGroups,PC,pcFocus,pcBlur,pcExit,pcFrame,pcMonitor,pcMonFrame,pcUnit,flyVia,get fly(){ return fly; },get pull(){ return pull; },openPost,get ttx(){ return {sub:postSub,hover:ttxHover,focus:ttxFocus}; },get home(){ return {mod:!!homeMod,inst:!!homeInst,on:homeOn,key:homeKey,t:homeT,snd:homeSnd,clock:homeInst?.clock??null,reveal:revealT,start:homeStartT,delay:HOME_DELAY,carry:homeCarry}; },signal:src,
+window.__scene={gesture,get cycle(){ return CYC; },cycNext,cycOff,cycLen,get userT(){ return userT; },get coffee(){ return coffee; },get clock(){ return clock; },MON,tvButton,DESK,setDesk,deskMaps,FLOOR,setFloor,scene,get city(){ return city; },get kashi(){ return city; },camera,view,OBST,LAMP,FADES,keepInRoom,controls,renderer,state,go,chooseTape,toggleContact,renderChapters,setPower,ANCHOR,frameFor,DBG,setDebug,THREE,chCanvas,chPause,chStart,chStop,channels,CH_IDS,tapeGroups,PC,pcFocus,pcBlur,pcExit,pcFrame,pcMonitor,pcMonFrame,pcUnit,flyVia,get fly(){ return fly; },get pull(){ return pull; },openPost,get ttx(){ return {sub:postSub,hover:ttxHover,focus:ttxFocus}; },get home(){ return {mod:!!homeMod,inst:!!homeInst,on:homeOn,key:homeKey,t:homeT,snd:homeSnd,clock:homeInst?.clock??null,reveal:revealT,start:homeStartT,delay:HOME_DELAY,carry:homeCarry}; },signal:src,
   get rain(){ return {weather:null,gain:0,base:0,den:null}; },
   get music(){ let rms=0; if(A.musicTap){ const b=new Float32Array(A.musicTap.fftSize); A.musicTap.getFloatTimeDomainData(b); rms=Math.sqrt(b.reduce((a,v)=>a+v*v,0)/b.length); } return {on:!!A.on,...music.state(),t:A.ctx?.currentTime??0,rms,busGain:A.music?.gain.value??0,masterGain:A.master?.gain.value??0,ctxState:A.ctx?.state}; },musicEngine:music,get filmMusic(){ return {want:filmMusic,took:cdTook,sounds:!!homeInst?.music}; },get cd(){ return cd; },get vcr(){ return vcr; },cdFocus,cdParts,
   settle(){ if(fly){ controls.target.copy(fly.toT); camera.position.copy(fly.toP); const land=fly.land; fly=null; pageLimits(); land?.(); } },get entry(){ return ENTRY; },entryGo,lensFov,tvZoomFrame,pageMinDist,anchorFor,act,pick,occluders,interact,resumeTape,openSheet,closeSheet,refreshWork,get queue(){ return queue; },get tapeAnim(){ return tapeAnim; },get chIdx(){ return chIdx; },get chPaused(){ return chPaused; },get zoomed(){ return zoomed; },get pickUV(){ return pickUV; },get chInst(){ return chInst; },get notepad(){ return notepad; },get calc(){ return calc; },get pckeys(){ return pckeys; },get credits(){ return credits; },showCredits,credClick,workCard,padClick,get workHidden(){ return workHidden; },get tv(){ return {page:tvPage(),prog:tvProg(),pc:pcTV}; },pcVisit,pcOptions,settings:PC_SETTINGS,get raster(){ return {fill:rasterFill,fx:MONK.fx,fy:MONK.fy}; }};

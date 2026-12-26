@@ -12,18 +12,18 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r6b" as="image" fetchpriority="high">
-  <link rel="preload" href="/scene/boot.js?v=20261226r6b" as="script">
-  <link rel="preload" href="/scene/desktop.css?v=20261226r6b" as="style">
-  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r6b">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=VT323&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
+  <link rel="preload" href="/scene/kashi/still.svg?v=20261226r8b" as="image" fetchpriority="high">
+  <link rel="preload" href="/scene/boot.js?v=20261226r8b" as="script">
+  <link rel="preload" href="/scene/desktop.css?v=20261226r8b" as="style">
+  <link rel="modulepreload" href="/scene/desktop.js?v=20261226r8b">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,400..900&family=VT323&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
   
   <script type="importmap">
   {
     "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/",
-      "curtainsjs": "https://cdn.jsdelivr.net/npm/curtainsjs@8.1.3/src/index.mjs"
+      "curtainsjs": "https://cdn.jsdelivr.net/npm/curtainsjs@8.1.3/+esm"
     }
   }
   </script>
@@ -68,12 +68,31 @@
     <a href="https://github.com/Velqore">GitHub</a> · 
     <a href="https://www.linkedin.com/in/ayush-tyagi-96b3b7350/">LinkedIn</a> · 
     <a href="mailto:ayushtyagi5544@gmail.com">Email</a> ·
-    <a href="/resume.html">Resume</a>
+    <a href="/resume.html">Resume</a> ·
+    <a href="/?text=1">Text version</a>
   </p>
+  <section id="text-work">
+    <h2>Selected work</h2>
+    <ul>
+      <li><a href="https://pratyaksh-ai.vercel.app/">Pratyaksh-AI</a> — forensic AI platform: cyber forensics, questioned documents, fingerprint analysis. Patent application 2024/0103322A.</li>
+      <li><a href="https://aurexcyber.vercel.app/">Aurex</a> — communication &amp; collaboration around cryptography, protected storage, authenticated interactions.</li>
+      <li><a href="https://cyberrepo.dpdns.org/">CyberRepo Hub</a> — curated repositories across cybersecurity, AI/ML, web dev, DevOps, systems. <a href="https://github.com/Velqore/CyberRepo">GitHub</a></li>
+    </ul>
+    <h2>Skills, with proof</h2>
+    <ul>
+      <li>Questioned documents &amp; fingerprint analysis — Pratyaksh-AI, SIFS Lab internship</li>
+      <li>Cryptography — Aurex</li>
+      <li>OSINT — OSINT Research tape, CyberRepo Hub curation</li>
+      <li>Python · JavaScript · Java — projects above, <a href="https://github.com/Velqore">GitHub @Velqore</a></li>
+      <li>Three.js / WebAudio — this room itself</li>
+    </ul>
+    <h2>Contact</h2>
+    <p><a href="mailto:ayushtyagi5544@gmail.com">ayushtyagi5544@gmail.com</a> · <a href="https://www.linkedin.com/in/ayush-tyagi-96b3b7350">LinkedIn</a> · <a href="https://github.com/Velqore">GitHub</a></p>
+  </section>
 </nav>
 
 <template id="bm-desktop">
-  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r6b');"><div class="tv-spill"><i></i></div></div>
+  <div id="still" class="on" aria-hidden="true" style="background-image: url('/scene/kashi/still.svg?v=20261226r8b');"><div class="tv-spill"><i></i></div></div>
   <div id="osd" aria-hidden="true">
     <div class="tv-scr">
       <div class="tv-pic">
@@ -120,7 +139,7 @@
   </section>
 
   <div class="hud ctl">
-    <div class="hint" id="hint">C use computer · M use radio · Z zoom TV · R resume · 1–6 monitor buttons</div>
+    <div class="hint" id="hint">C use computer · M use radio · Z zoom TV · R resume · T text version · 1–6 monitor buttons</div>
     <div class="btns">
       <button class="sound" id="cardon" aria-label="Show the Work card" hidden>SHOW CARD · N</button>
       <button class="sound" id="unzoom">BACK TO THE DESK · ESC</button>
@@ -128,6 +147,8 @@
       <button class="sound" id="sound" aria-pressed="false">SOUND OFF</button>
     </div>
   </div>
+  <div id="chapters" hidden></div>
+  <div id="contact-card" hidden></div>
   <div id="tip" hidden></div>
   <a id="plink" hidden target="_blank" rel="noopener"></a>
   <div id="err" hidden></div>
@@ -238,6 +259,15 @@
     gl = !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
   } catch(e) {}
 
+  var textMode = /[?&]text=1\b/.test(location.search) || location.hash === "#text";
+  if(textMode) {
+    root.classList.add("bm-text-mode");
+    [].forEach.call(d.querySelectorAll(".bm-fallback"), function(e){ e.style.display = "block"; });
+    var about = d.getElementById("bm-about");
+    if(about) { var sec = d.createElement("section"); sec.className = "bm-fallback"; sec.style.display = "block";
+      sec.appendChild(about.content.cloneNode(true)); d.body.appendChild(sec); }
+    return;
+  }
   if(!gl) {
     [].forEach.call(d.querySelectorAll(".bm-fallback"), function(e){ e.style.display = "block"; });
     return;
@@ -247,7 +277,7 @@
 
   var css = d.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/scene/desktop.css?v=20261226r6b";
+  css.href = "/scene/desktop.css?v=20261226r8b";
   d.head.appendChild(css);
 
   function sceneFailed() {
@@ -271,13 +301,13 @@
     d.getElementById("bm-root").appendChild(deskContent);
 
     var b = d.createElement("script");
-    b.src = "/scene/boot.js?v=20261226r6b";
+    b.src = "/scene/boot.js?v=20261226r8b";
     b.async = false;
     d.body.appendChild(b);
 
     var s = d.createElement("script");
     s.type = "module";
-    s.src = "/scene/desktop.js?v=20261226r6b";
+    s.src = "/scene/desktop.js?v=20261226r8b";
     s.onerror = sceneFailed;
     d.body.appendChild(s);
     // Watchdog: if the module graph (three/curtainsjs CDN, stale cache)
@@ -289,6 +319,9 @@
     }, 75000);
   }
 
+  if("serviceWorker" in navigator && location.protocol === "https:") {
+    addEventListener("load", function(){ navigator.serviceWorker.register("/sw.js").catch(function(){}); });
+  }
   css.onload = css.onerror = mount;
   setTimeout(mount, 3000);
 })();
